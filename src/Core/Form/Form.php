@@ -36,6 +36,11 @@ if (!defined('ABSPATH')) {
  *  - Input field types: text, email, url, tel, number, textarea, select, date,
  *                       checkbox, radio, checkbox_group, image, wysiwyg
  *  - Conditional visibility with AND (default) or OR relation
+ *  - 'messages' => ['general' => '...'] replaces the generic failure text (and the script's
+ *    network-error text); a select's 'placeholder' names its empty choice; a field's
+ *    'autocomplete' prints as the attribute on its input/select/textarea (never inferred)
+ *  - form.css: filter 'taw_form_css_enqueue' (false = not on this page); a form printed
+ *    anyway prints its stylesheet right before itself (ensureStyle())
  *  - Optional 'on_submit' callback — function(array $data, int|false $postId): void,
  *    called after a successful submission is saved; throw a \RuntimeException to
  *    reject with a message shown to the submitter — any other \Throwable is logged
@@ -178,11 +183,48 @@ class Form
         if (!self::$styleHooked) {
             self::$styleHooked = true;
             add_action('wp_enqueue_scripts', static function () {
-                wp_enqueue_style('taw-form', Framework::url('assets/form.css'), [], Framework::version());
+                // A theme returns false on pages it knows print no form; a
+                // form printed there anyway brings it along (ensureStyle()).
+                if (apply_filters('taw_form_css_enqueue', true) === false) {
+                    return;
+                }
+                self::enqueueStyle();
             });
             add_filter('style_loader_tag', [self::class, 'asyncStyleTag'], 100, 2);
         }
     }
+
+    private static function enqueueStyle(): void
+    {
+        wp_enqueue_style('taw-form', Framework::url('assets/form.css'), [], Framework::version());
+    }
+
+    /**
+     * The stylesheet for a form printed on a page that was told it has none
+     * (`taw_form_css_enqueue` false, or a theme dequeued `taw-form`): past
+     * the head it's printed right before the form, where a stylesheet link
+     * holds back what follows it, so the form never shows unstyled; before
+     * the head it's enqueued as usual. Only on pages that ran
+     * `wp_enqueue_scripts`: an admin or REST preview prints as it always has.
+     */
+    private function ensureStyle(): void
+    {
+        if (!did_action('wp_enqueue_scripts') || wp_style_is('taw-form', 'enqueued') || wp_style_is('taw-form', 'done')) {
+            return;
+        }
+        self::enqueueStyle();
+        if (did_action('wp_head')) {
+            self::$printingInline = true;
+            try {
+                wp_print_styles(['taw-form']);
+            } finally {
+                self::$printingInline = false;
+            }
+        }
+    }
+
+    /** While ensureStyle() prints the link in the body: blocking is the point there. */
+    private static bool $printingInline = false;
 
     /**
      * Opt-in (`add_filter('taw_form_css_async', '__return_true')`): form.css
@@ -198,7 +240,7 @@ class Form
      */
     public static function asyncStyleTag(string $html, string $handle): string
     {
-        if ($handle !== 'taw-form' || str_contains($html, 'media="print"') || str_contains($html, "media='print'")
+        if ($handle !== 'taw-form' || self::$printingInline || str_contains($html, 'media="print"') || str_contains($html, "media='print'")
             || !apply_filters('taw_form_css_async', false)) {
             return $html;
         }
@@ -463,7 +505,7 @@ class Form
                     ['form_id' => $this->id, 'exception' => get_class($e), 'error' => $e->getMessage()],
                 );
                 $this->cleanupUploadedFiles($data);
-                wp_send_json_error(['general' => __('Something went wrong. Please try again.', 'taw-core')]);
+                wp_send_json_error(['general' => $this->generalMessage()]);
             }
         }
 
@@ -485,6 +527,24 @@ class Form
         }
 
         wp_send_json_success($success);
+    }
+
+    /** A form-level `messages.{$key}` the theme set, or null. */
+    private function configuredMessage(string $key): ?string
+    {
+        $message = $this->config['messages'][$key] ?? null;
+
+        return is_string($message) && $message !== '' ? $message : null;
+    }
+
+    /**
+     * What the visitor sees when a submission fails unexpectedly (an
+     * on_submit callback threw something other than a \RuntimeException):
+     * `messages.general`, else the built-in text. Never the error itself.
+     */
+    private function generalMessage(): string
+    {
+        return $this->configuredMessage('general') ?? __('Something went wrong. Please try again.', 'taw-core');
     }
 
     /**
@@ -928,6 +988,8 @@ class Form
 
     public function render(): void
     {
+        $this->ensureStyle();
+
         $formId      = esc_attr($this->id);
         $ajaxUrl     = esc_url(admin_url('admin-ajax.php'));
         $isMultiStep = $this->isMultiStep();
@@ -1364,18 +1426,23 @@ class Form
 
             case 'textarea':
                 printf(
-                    '<textarea id="%1$s" name="%1$s" rows="%2$d" class="%3$s" placeholder="%4$s"%5$s></textarea>',
+                    '<textarea id="%1$s" name="%1$s" rows="%2$d" class="%3$s" placeholder="%4$s"%5$s%6$s></textarea>',
                     esc_attr($id),
                     intval($field['rows'] ?? 4),
                     $inputClass,
                     esc_attr($placeholder),
-                    $this->lengthAttrs($field)
+                    $this->lengthAttrs($field),
+                    $this->autocompleteAttr($field)
                 );
                 break;
 
             case 'select':
-                echo '<select id="' . esc_attr($id) . '" name="' . esc_attr($id) . '" class="' . $inputClass . '">';
-                echo '<option value="" disabled selected>' . esc_html__('Select an option…', 'taw-core') . '</option>';
+                echo '<select id="' . esc_attr($id) . '" name="' . esc_attr($id) . '" class="' . $inputClass . '"' . $this->autocompleteAttr($field) . '>';
+                // 'placeholder' names the empty choice, as it fills an empty text input.
+                $emptyChoice = is_string($field['placeholder'] ?? null) && $field['placeholder'] !== ''
+                    ? $field['placeholder']
+                    : __('Select an option…', 'taw-core');
+                echo '<option value="" disabled selected>' . esc_html($emptyChoice) . '</option>';
                 foreach (($field['options'] ?? []) as $optVal => $optLabel) {
                     echo '<option value="' . esc_attr($optVal) . '">' . esc_html($optLabel) . '</option>';
                 }
@@ -1463,11 +1530,12 @@ class Form
                 $min = !empty($field['min_date']) ? ' min="' . esc_attr($field['min_date']) . '"' : '';
                 $max = !empty($field['max_date']) ? ' max="' . esc_attr($field['max_date']) . '"' : '';
                 printf(
-                    '<input type="date" id="%1$s" name="%1$s" class="%2$s"%3$s%4$s>',
+                    '<input type="date" id="%1$s" name="%1$s" class="%2$s"%3$s%4$s%5$s>',
                     esc_attr($id),
                     $inputClass,
                     $min,
-                    $max
+                    $max,
+                    $this->autocompleteAttr($field)
                 );
                 break;
 
@@ -1496,19 +1564,35 @@ class Form
             default:
                 // Covers: text, email, url, tel, number, password, and any valid HTML input type.
                 printf(
-                    '<input type="%1$s" id="%2$s" name="%2$s" class="%3$s" placeholder="%4$s"%5$s%6$s>',
+                    '<input type="%1$s" id="%2$s" name="%2$s" class="%3$s" placeholder="%4$s"%5$s%6$s%7$s>',
                     esc_attr($type),
                     esc_attr($id),
                     $inputClass,
                     esc_attr($placeholder),
                     $this->lengthAttrs($field),
-                    $type === 'number' ? $this->rangeAttrs($field) : ''
+                    $type === 'number' ? $this->rangeAttrs($field) : '',
+                    $this->autocompleteAttr($field)
                 );
                 break;
         }
 
         echo '<span class="taw-hidden taw-field-error" data-taw-field-error="' . esc_attr($id) . '" role="alert"></span>';
         echo '</div>';
+    }
+
+    /**
+     * The `autocomplete` attribute from the field's 'autocomplete' key
+     * (`given-name`, `email`, `organization`…; WCAG 2.2 1.3.5): never
+     * inferred from the field's type or name. '' without the key.
+     */
+    private function autocompleteAttr(array $field): string
+    {
+        $value = $field['autocomplete'] ?? null;
+        if (!is_string($value) || trim($value) === '') {
+            return '';
+        }
+
+        return ' autocomplete="' . esc_attr(trim($value)) . '"';
     }
 
     /**
@@ -1564,7 +1648,9 @@ class Form
         $stepCount    = $isMultiStep ? count($this->config['steps']) : 0;
         $submitLabel  = esc_js($this->config['submit_label'] ?? ($isMultiStep ? __('Submit', 'taw-core') : __('Send Message', 'taw-core')));
         $loadingLabel = esc_js($this->config['submit_loading_label'] ?? __('Sending…', 'taw-core'));
-        $networkError = esc_js(__('A network error occurred. Please try again.', 'taw-core'));
+        // messages.general, when set, is also what shows when the request
+        // itself fails (no connection, a response that isn't the form's JSON).
+        $networkError = esc_js($this->configuredMessage('general') ?? __('A network error occurred. Please try again.', 'taw-core'));
         $requiredMsg  = esc_js(__('This field is required.', 'taw-core'));
 
         $stepRequired = wp_json_encode($this->buildStepRequiredMap());

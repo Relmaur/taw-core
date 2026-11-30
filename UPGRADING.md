@@ -90,6 +90,7 @@ release, so a rollback is `composer update taw/core:<old version>` (or restoring
 | < v1.105.1 | A publish from taw-fleet that deletes a page or an option reads again (a bug fix); update production |
 | < v1.106 | Forms can redirect after a successful submit (`'redirect'`); three opt-in SEO filters; `content:import --staged` dry runs list staged files as sideloaded (a bug fix); nothing changes otherwise |
 | < v1.106.1 | `content:import --staged` dry runs list a file that isn't in the folder as missing, as the apply does (a bug fix) |
+| < v1.107 | Re-importing staged media no longer duplicates it; a partial import record leaves the rest of the post alone (two bug fixes); forms: a select's empty choice, `autocomplete`, `messages.general`, `taw_form_css_enqueue`, all opt-in |
 | any | New, opt-in features you may want (see the end) |
 
 ## Per version
@@ -1048,6 +1049,30 @@ saves the metaboxes.
 
 **Check:** on a page with a WYSIWYG field in a repeater, type in its Visual tab, save, reload: the text is there.
 Nothing to migrate; stored data is unchanged. **Undo:** `composer update taw/core:1.102.1`.
+
+### v1.107.0: re-imported media match, partial records, form wording and form.css
+
+**What changed.** Two content import fixes and four opt-in form settings. A site that uses none of the new
+settings behaves as before.
+- **Media brought by an import are found again.** An import now records on each file it brings what the file
+  was (its URL, or the entry's `file`) and the sha256 of its bytes as they arrived. The next import of the same
+  snapshot finds the file by that record, even after WordPress converted it to AVIF/WebP or scaled it
+  (`-scaled`), instead of adding another copy. Before, `content:import --staged=<dir>` added a copy of every
+  image on each run. A file whose bytes changed is still a new file. Copies earlier runs added stay in the media
+  library: delete them by hand if you want them gone. Files imported before v1.107.0 match as they did.
+- **A record that leaves out `title`, `status`, `excerpt`, `content` or `menu_order` leaves them as the post has
+  them** on an update (before, it blanked the content and excerpt, set the order to 0, the status to `publish`
+  and the title to the slug). Present but empty still clears; a new post still gets the defaults; full snapshots
+  (the exporter writes all five) import exactly as before. `content:diff` likewise ignores what the newer record
+  leaves out.
+- Forms: `placeholder` on a `select` names its empty choice; `autocomplete` on a field prints the attribute;
+  `messages.general` replaces the generic failure text (and the script's network-error text);
+  `taw_form_css_enqueue` (return `false`) keeps `form.css` off pages without a form, and a form printed on such a
+  page prints its stylesheet right before itself.
+
+**Check:** nothing on an existing site. A theme that swaps "Select an option…" with a `gettext` filter, inserts
+`autocomplete` with a regex, or dequeues `taw-form` can move to the keys and the filter (README § Forms) and
+drop that code. Nothing to migrate. **Undo:** `composer update taw/core:1.106.1`.
 
 ### v1.106.1: `--staged` dry runs list unstaged files as missing
 

@@ -264,7 +264,9 @@ final class ChangeSet
                 $ops[] = ['op' => 'create', 'target' => $t, 'post' => $record];
                 continue;
             }
-            if (self::normalize($baseMap[$key]) !== self::normalize($record)) {
+            // Only what the newer record carries: the import leaves a
+            // property it doesn't carry as the post has it.
+            if (self::normalize(array_intersect_key($baseMap[$key], $record)) !== self::normalize($record)) {
                 $ops[] = self::withBase(['op' => 'update', 'target' => $t, 'post' => $record], $baseMap[$key]);
             }
         }
