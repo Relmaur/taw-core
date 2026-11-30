@@ -159,4 +159,132 @@ final class MediaResolverTest extends TestCase
         $this->assertSame([4], $resolver->missingIds());
         $this->assertStringContainsString("wasn't uploaded", $resolver->warnings()[0]);
     }
+
+    /**
+     * A staged sideload records the entry's `file` and the sha256 of what
+     * arrived: WordPress stored `photo.png` as `photo.avif`, so neither the
+     * path nor the name finds it again, and its file's hash is the AVIF's.
+     */
+    public function test_a_file_an_import_brought_matches_by_its_record_after_conversion(): void
+    {
+        $dir = $this->tempDir();
+        file_put_contents($dir . '/photo.png', 'png bytes');
+        file_put_contents($dir . '/photo.avif', 'avif bytes');
+        $this->stubLibrary([40 => ['file' => '2025/08/photo.avif', 'source' => '', 'recorded' => '2025/08/photo.png', 'sha' => hash('sha256', 'png bytes')]]);
+        \Brain\Monkey\Functions\when('wp_get_original_image_path')->justReturn($dir . '/photo.avif');
+        $entry = ['id' => 4, 'filename' => 'photo.png', 'file' => '2025/08/photo.png', 'sha256' => hash('sha256', 'png bytes')];
+
+        $resolver = (new MediaResolver())->withStaged(['2025/08/photo.png' => $dir . '/photo.png']);
+        $resolver->build([$entry], false);
+
+        $this->assertSame('matched', $resolver->outcomes()[0]['status'], 'the recorded hash, not the AVIF\'s');
+        $this->assertSame([4 => 40], $resolver->idMap());
+        $this->removeDir($dir);
+    }
+
+    public function test_a_url_sourced_file_matches_by_its_record_after_scaling(): void
+    {
+        $url = 'https://src.test/wp-content/uploads/2025/08/big-scaled.jpg';
+        $this->stubLibrary([41 => ['file' => '2025/08/big-scaled.avif', 'source' => $url, 'recorded' => '2025/08/big.jpg', 'sha' => hash('sha256', 'original')]]);
+        \Brain\Monkey\Functions\when('wp_get_original_image_path')->justReturn('/nowhere/big.jpg');
+
+        $resolver = new MediaResolver();
+        $resolver->build([['id' => 7, 'filename' => 'big-scaled.jpg', 'url' => $url, 'file' => '2025/08/big.jpg', 'sha256' => hash('sha256', 'original')]], false);
+
+        $this->assertSame('matched', $resolver->outcomes()[0]['status']);
+        $this->assertSame([7 => 41], $resolver->idMap());
+    }
+
+    public function test_a_staged_file_whose_bytes_changed_is_a_new_file(): void
+    {
+        $dir = $this->tempDir();
+        file_put_contents($dir . '/photo.png', 'edited png bytes');
+        $this->stubLibrary([40 => ['file' => '2025/08/photo.png', 'source' => '', 'recorded' => '2025/08/photo.png', 'sha' => hash('sha256', 'png bytes')]]);
+
+        // No sha256 in the entry: the staged bytes say what it holds.
+        $resolver = (new MediaResolver())->withStaged(['2025/08/photo.png' => $dir . '/photo.png']);
+        $resolver->build([['id' => 4, 'filename' => 'photo.png', 'file' => '2025/08/photo.png']], false);
+
+        $this->assertSame('would-sideload', $resolver->outcomes()[0]['status'], 'not the record, nor the same name by its path');
+        $this->assertSame([], $resolver->idMap());
+        $this->removeDir($dir);
+    }
+
+    public function test_of_two_imports_of_a_file_the_one_holding_these_bytes_matches(): void
+    {
+        $dir = $this->tempDir();
+        file_put_contents($dir . '/photo.png', 'second version');
+        $this->stubLibrary([
+            52 => ['file' => '2025/08/photo-1.avif', 'source' => '', 'recorded' => '2025/08/photo.png', 'sha' => hash('sha256', 'second version')],
+            40 => ['file' => '2025/08/photo.avif', 'source' => '', 'recorded' => '2025/08/photo.png', 'sha' => hash('sha256', 'first version')],
+        ]);
+
+        $resolver = (new MediaResolver())->withStaged(['2025/08/photo.png' => $dir . '/photo.png']);
+        $resolver->build([['id' => 4, 'filename' => 'photo.png', 'file' => '2025/08/photo.png']], false);
+
+        $this->assertSame([4 => 52], $resolver->idMap());
+        $this->removeDir($dir);
+    }
+
+    public function test_an_attachment_no_import_brought_is_matched_as_before(): void
+    {
+        // A plain upload at the same path, no record: path match, no hash check without sha256.
+        $this->stubLibrary([60 => ['file' => '2025/08/photo.png', 'source' => '', 'recorded' => '', 'sha' => '']]);
+
+        $resolver = new MediaResolver();
+        $resolver->build([['id' => 4, 'filename' => 'photo.png', 'url' => 'https://src.test/wp-content/uploads/2025/08/photo.png']], false);
+
+        $this->assertSame([4 => 60], $resolver->idMap());
+    }
+
+    /**
+     * A media library for get_posts()/get_post_meta(): id => its stored file,
+     * source URL, recorded `file` and recorded sha256. Newest (highest id) first.
+     *
+     * @param array<int, array{file: string, source: string, recorded: string, sha: string}> $library
+     */
+    private function stubLibrary(array $library): void
+    {
+        krsort($library);
+        \Brain\Monkey\Functions\when('wp_basename')->alias(static fn (string $p): string => basename($p));
+        \Brain\Monkey\Functions\when('get_posts')->alias(static function (array $q) use ($library): array {
+            $clauses = array_values(array_filter($q['meta_query'] ?? [], 'is_array'));
+            $ids = [];
+            foreach ($library as $id => $a) {
+                foreach ($clauses as $c) {
+                    $have = match ($c['key']) {
+                        MediaResolver::SOURCE_META => $a['source'],
+                        MediaResolver::FILE_META => $a['recorded'],
+                        default => $a['file'],
+                    };
+                    $hit = ($c['compare'] ?? '=') === 'LIKE' ? str_contains($have, ltrim((string) $c['value'], '/')) : $have === $c['value'];
+                    if ($have !== '' && $hit) {
+                        $ids[] = $id;
+                        break;
+                    }
+                }
+            }
+            return $ids;
+        });
+        \Brain\Monkey\Functions\when('get_post_meta')->alias(static fn (int $id, string $key): string => match ($key) {
+            MediaResolver::SHA_META => $library[$id]['sha'] ?? '',
+            MediaResolver::SOURCE_META => $library[$id]['source'] ?? '',
+            MediaResolver::FILE_META => $library[$id]['recorded'] ?? '',
+            default => $library[$id]['file'] ?? '',
+        });
+    }
+
+    private function tempDir(): string
+    {
+        $dir = sys_get_temp_dir() . '/taw-media-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+
+        return $dir;
+    }
+
+    private function removeDir(string $dir): void
+    {
+        array_map('unlink', glob($dir . '/*') ?: []);
+        rmdir($dir);
+    }
 }

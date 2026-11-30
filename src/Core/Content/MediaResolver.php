@@ -13,8 +13,11 @@ namespace TAW\Core\Content;
 /**
  * Resolves the `media[]` section of a snapshot against the target site.
  *
- * Matching is by the file's **path under uploads** (`2024/05/photo.jpg`),
- * then its **filename**, never by numeric ID (IDs are meaningless across
+ * Matching is first by what an earlier import recorded on the attachment
+ * it brought (the source URL or the entry's `file`, and the sha256 of the
+ * bytes as they arrived, since WordPress may scale or convert them), then
+ * by the file's **path under uploads** (`2024/05/photo.jpg`), then its
+ * **filename**, never by numeric ID (IDs are meaningless across
  * environments). For each media entry: find an existing attachment
  * with that filename; if there is none and the entry carries a URL,
  * sideload it. The result is an `old id => new id` map the importer uses
@@ -44,6 +47,9 @@ final class MediaResolver
 
     /** @var array<int, string> attachment id => sha256 of its original file ('' = no file) */
     private array $hashes = [];
+
+    /** @var array<string, string> staged file => sha256 of its bytes */
+    private array $stagedHashes = [];
 
     /**
      * Files to take from disk instead of downloading them: what a publish
@@ -92,16 +98,22 @@ final class MediaResolver
             $url = (string) ($entry['url'] ?? '');
             $path = self::uploadsPath($url);
             $outcome = ['id' => $sourceId, 'filename' => $filename, 'path' => $path !== '' ? $path : $filename, 'url' => $url, 'status' => '', 'local' => 0, 'entry' => $entry];
-            // A file an earlier import downloaded first (it may have been
-            // renamed on the way: `photo-1.jpg`), then the path, then the name.
-            $existing = ($url !== '' ? self::findBySource($url) : null)
-                ?? ($path !== '' ? self::findByPath($path) : null)
-                ?? self::findByFilename($filename, array_values($this->idMap), $url);
-            // An entry that says what its file holds (1.8) matches only a file
-            // holding the same: the same name with other bytes is a new file.
+            $file = ltrim((string) ($entry['file'] ?? $path), '/');
+            $stagedFile = $this->staged[$file] ?? '';
+            // What this import would bring: the staged bytes, else what the
+            // entry says (1.8). Hashed only when a candidate needs it.
             $sha = (string) ($entry['sha256'] ?? '');
-            if ($existing !== null && $sha !== '' && $this->fileHash($existing) !== $sha) {
-                $existing = null;
+            $brings = fn (): string => $stagedFile !== '' ? $this->stagedHash($stagedFile) : $sha;
+            // A file an earlier import brought first, by what it recorded: it
+            // may have been renamed (`photo-1.jpg`), scaled or converted
+            // (`photo.avif`) on the way. Then the path, then the name.
+            $existing = $this->findImported($url, $file, $sha, $brings);
+            if ($existing === null) {
+                $existing = ($path !== '' ? self::findByPath($path) : null)
+                    ?? self::findByFilename($filename, array_values($this->idMap), $url);
+                if ($existing !== null && !$this->sameBytes($existing, $sha, $brings)) {
+                    $existing = null;
+                }
             }
             if ($existing !== null) {
                 if ($sourceId > 0) {
@@ -111,8 +123,6 @@ final class MediaResolver
                 continue;
             }
 
-            $file = (string) ($entry['file'] ?? $path);
-            $stagedFile = $this->staged[$file] ?? '';
             if ($url === '' && $stagedFile === '') {
                 $this->warnings[] = "Media '{$filename}' is not on the target site and has no URL to sideload from — references to it are cleared.";
                 $this->outcomes[] = ['status' => 'missing'] + $outcome;
@@ -133,7 +143,7 @@ final class MediaResolver
             }
 
             $error = '';
-            $newId = $this->sideload($url, $entry, $error, $stagedFile);
+            $newId = $this->sideload($url, $entry, $error, $stagedFile, $file);
             if ($newId === null) {
                 $this->warnings[] = "Failed to sideload media '{$filename}' from {$url} ({$error}) — references to it are cleared.";
                 $this->outcomes[] = ['status' => 'failed'] + $outcome;
@@ -301,6 +311,85 @@ final class MediaResolver
     /** Meta key holding the source URL of an attachment an import downloaded. */
     public const SOURCE_META = '_taw_interchange_source';
 
+    /** Meta key holding the entry's `file` (its original's path under uploads) for an attachment an import brought. */
+    public const FILE_META = '_taw_interchange_file';
+
+    /**
+     * Meta key holding the sha256 of the bytes an import brought, before
+     * WordPress scaled (`-scaled`) or converted them (AVIF/WebP output).
+     */
+    public const SHA_META = '_taw_interchange_sha256';
+
+    /**
+     * An attachment an earlier import brought for this entry: downloaded
+     * from $url, or taken from $file (a staged upload, or an entry without
+     * a URL). Newest first; one that holds other bytes than this import
+     * brings is skipped, so a changed file is a new file.
+     *
+     * @param callable(): string $brings sha256 of what this import brings ('' = unknown)
+     */
+    private function findImported(string $url, string $file, string $entrySha, callable $brings): ?int
+    {
+        $keys = [];
+        if ($url !== '') {
+            $keys[] = ['key' => self::SOURCE_META, 'value' => $url];
+        }
+        if ($file !== '') {
+            $keys[] = ['key' => self::FILE_META, 'value' => $file];
+        }
+        if ($keys === []) {
+            return null;
+        }
+
+        $matches = get_posts([
+            'post_type'      => 'attachment',
+            'post_status'    => 'inherit',
+            'posts_per_page' => 20,
+            'fields'         => 'ids',
+            'orderby'        => 'ID',
+            'order'          => 'DESC',
+            'meta_query'     => count($keys) > 1 ? ['relation' => 'OR'] + $keys : $keys,
+        ]);
+        foreach ($matches as $id) {
+            if ($this->sameBytes((int) $id, $entrySha, $brings)) {
+                return (int) $id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether attachment $id holds what this import brings. One an import
+     * brought is compared by the hash it recorded (its file here may be a
+     * scaled or converted copy); any other by its original file, and only
+     * when the entry says what it holds (1.8), as before.
+     *
+     * @param callable(): string $brings
+     */
+    private function sameBytes(int $id, string $entrySha, callable $brings): bool
+    {
+        $recorded = (string) get_post_meta($id, self::SHA_META, true);
+        if ($recorded !== '') {
+            $incoming = $brings();
+
+            return $incoming === '' || hash_equals($recorded, $incoming);
+        }
+
+        return $entrySha === '' || $this->fileHash($id) === $entrySha;
+    }
+
+    /** sha256 of a staged file, '' when it can't be read. */
+    private function stagedHash(string $file): string
+    {
+        $key = 'staged:' . $file;
+        if (!isset($this->stagedHashes[$key])) {
+            $this->stagedHashes[$key] = is_file($file) ? (string) hash_file('sha256', $file) : '';
+        }
+
+        return $this->stagedHashes[$key];
+    }
+
     /** The attachment an earlier import downloaded from $url. */
     public static function findBySource(string $url): ?int
     {
@@ -463,8 +552,9 @@ final class MediaResolver
      * @param array<string, mixed> $entry
      * @param string               $error why it failed, when it did
      */
-    private function sideload(string $url, array $entry, string &$error = '', string $staged = ''): ?int
+    private function sideload(string $url, array $entry, string &$error = '', string $staged = '', string $file = ''): ?int
     {
+        $source = (string) ($entry['url'] ?? '');
         require_once ABSPATH . 'wp-admin/includes/media.php';
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -472,9 +562,9 @@ final class MediaResolver
         $name = wp_basename((string) ($entry['filename'] ?? parse_url($url, PHP_URL_PATH) ?? 'file'));
         if ($staged !== '') {
             // The original's bytes, under the original's name and folder.
-            $file = (string) ($entry['file'] ?? '');
-            $name = $file !== '' ? wp_basename($file) : (string) preg_replace('/-scaled(\.[a-z0-9]+)$/i', '$1', $name);
-            $url = $file !== '' ? 'uploads://' . $file : $url;
+            $original = (string) ($entry['file'] ?? '');
+            $name = $original !== '' ? wp_basename($original) : (string) preg_replace('/-scaled(\.[a-z0-9]+)$/i', '$1', $name);
+            $url = $original !== '' ? 'uploads://' . $original : $url;
             $tmp = wp_tempnam($name);
             if ($tmp === '' || !@copy($staged, $tmp)) {
                 $error = "couldn't copy the uploaded file";
@@ -496,6 +586,10 @@ final class MediaResolver
                 return null;
             }
         }
+
+        // What arrived, before WordPress scales or converts it: a later
+        // import of the same file finds this attachment by it.
+        $sha = (string) hash_file('sha256', $tmp);
 
         $fileArray = [
             'name'     => $name,
@@ -540,7 +634,15 @@ final class MediaResolver
             return null;
         }
 
-        update_post_meta($id, self::SOURCE_META, esc_url_raw((string) ($entry['url'] ?? $url)));
+        if ($source !== '') {
+            update_post_meta($id, self::SOURCE_META, esc_url_raw($source));
+        }
+        if ($file !== '') {
+            update_post_meta($id, self::FILE_META, $file);
+        }
+        if ($sha !== '') {
+            update_post_meta($id, self::SHA_META, $sha);
+        }
         if (!empty($entry['alt'])) {
             update_post_meta($id, '_wp_attachment_image_alt', sanitize_text_field((string) $entry['alt']));
         }

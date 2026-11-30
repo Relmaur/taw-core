@@ -114,6 +114,15 @@ roundtrip() {
     check "publish writes Local's edits and keeps B's" wpb eval-file "$HERE/publish.php" apply "$WORK/publish.json"
     check "undo puts B back, B's own edit kept" wpb eval-file "$HERE/publish.php" undo
 
+    say "Media: a second import of the same files adds nothing (1.107)"
+    php -S "127.0.0.1:$PORT_A" -t "$WORK/wp-a" >>"$WORK/server-a.log" 2>&1 &
+    SERVER=$!
+    for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT_A/wp-includes/images/w-logo-blue.png" && break; sleep 0.2; done
+    rm -rf "$WORK/staged"
+    check "staged files match again; changed bytes are a new file" wpb eval-file "$HERE/media.php" staged "$WORK/staged"
+    check "downloaded files match again" wpb eval-file "$HERE/media.php" url "$WORK/wp-a/wp-content/uploads" "http://127.0.0.1:$PORT_A/wp-content/uploads"
+    kill "$SERVER" 2>/dev/null || true
+
     if [ "$FAILED" -ne 0 ]; then
         say "Fidelity: FAILED (files in $WORK)"
         exit 1

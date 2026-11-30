@@ -1286,6 +1286,36 @@ Form::register([
 - The URL is checked at submission time with `wp_validate_redirect()`: this site's host, or one added with the `allowed_redirect_hosts` filter. Anything else (another host, `javascript:`, a non-string) is ignored: the inline message shows as without the key, and one `form.redirect_rejected` warning is logged with the form id only, never the submitted data.
 - Validation errors, `on_submit` rejections and other failures never redirect. Without `redirect`, nothing changes.
 
+### Field and Form Wording
+
+Since taw/core v1.107.0:
+
+- **A select's empty choice:** `placeholder` on a `select` field becomes the text of its empty option (still `value=""`, `disabled selected`), as it fills an empty text input. Without it the option reads "Select an option…", as before. Useful when labels are visually hidden and the field shows its name inside the box.
+- **`autocomplete`:** an optional field key, printed as the attribute on its `input`, `select` or `textarea` (escaped). It's never guessed from the field's type or name, so set it on the fields that ask for the visitor's own details ([WCAG 2.2 1.3.5, Identify Input Purpose](https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose)): `given-name`, `family-name`, `email`, `tel`, `organization`, `street-address`… Without the key no attribute is printed.
+- **`messages.general`:** what the visitor sees when a submission fails unexpectedly (an `on_submit` callback threw something other than a `\RuntimeException`), in place of "Something went wrong. Please try again.". The form script shows it too when the request itself fails (no connection, a response that isn't the form's JSON), in place of "A network error occurred. Please try again.". Without it both stay as they are.
+
+```php
+Form::register([
+    'id'       => 'contact',
+    'messages' => ['general' => __('We couldn\'t send this. Please write to hello@example.com.', 'taw-theme')],
+    'fields'   => [
+        ['id' => 'first', 'label' => 'First name', 'type' => 'text', 'autocomplete' => 'given-name'],
+        ['id' => 'email', 'label' => 'Email', 'type' => 'email', 'autocomplete' => 'email'],
+        ['id' => 'topic', 'label' => 'Topic', 'type' => 'select', 'placeholder' => 'Topic', 'options' => ['a' => 'Accounting']],
+    ],
+]);
+```
+
+### Loading form.css Only Where Forms Are
+
+Forms register on every request (they must, for `admin-ajax.php`), so `form.css` is enqueued on every page, form or not. Since v1.107.0 a theme can keep it off pages it knows print no form:
+
+```php
+add_filter('taw_form_css_enqueue', static fn (bool $enqueue): bool => is_page('contact') ? $enqueue : false);
+```
+
+The filter is applied in `wp_enqueue_scripts` with `true`; return `false` to skip it. A form printed anyway on such a page brings its stylesheet along: `Form::display()` prints the `<link>` right before the form (a stylesheet link in the body holds back what follows it, so the form never shows unstyled), once per page. The same safety net covers a theme that dequeues `taw-form` itself. Without the filter nothing changes. `taw_form_css_async` still applies to the link in `<head>`.
+
 ### Styling Hooks
 
 Per-form styling without an ancestor wrapper or `!important` (taw/core ≥ v1.40.0):
@@ -1402,7 +1432,7 @@ No `template` → plain-text fallback via `wp_mail()`. `to_client` requires an `
 | `url` | |
 | `number` | |
 | `textarea` | `rows` (default `4`) |
-| `select` | `options` as `['value' => 'Label']` |
+| `select` | `options` as `['value' => 'Label']`; `placeholder` = the empty choice's text (v1.107.0) |
 | `radio` | `options`; `layout`: `'horizontal'` (default) / `'vertical'` |
 | `checkbox` | Value is `'1'` when checked |
 | `checkbox_group` | `options`; `layout`; stored as comma-separated string |
@@ -1419,7 +1449,7 @@ No `template` → plain-text fallback via `wp_mail()`. `to_client` requires an `
 | `divider` | `<hr>` |
 | `html` | `content` key; rendered with `wp_kses_post` |
 
-All input fields accept: `id`, `label`, `type`, `required`, `placeholder`, `width`, `conditions`, `help`.
+All input fields accept: `id`, `label`, `type`, `required`, `placeholder`, `width`, `conditions`, `help`, and (v1.107.0) `autocomplete` (printed on `input`, `select` and `textarea`; not on radio, checkbox, image or wysiwyg fields).
 
 ### Field Help Popover
 
@@ -2585,7 +2615,7 @@ Scope options: `--meta=<prefix>[,…]` (also carry post meta with these key pref
 `TAW\Core\Content\Importer` consumes a snapshot **or** a change-set (`{taw_changeset, operations: [...]}`). Records are matched by natural key — posts by `(type, slug)`, pages and other hierarchical types by `(type, path)` (1.5), slug-less drafts by `(type, match_key)`, options by key, terms by `(taxonomy, slug)`, users by login→email, comments by a content hash — **never by numeric ID**.
 
 - **Apply order** is dependency-first: `users → terms → media (sideload + id-map) → posts (resolve author, terms, media refs) → comments (threading rebuilt) → settings`.
-- **Media:** each `media[]` entry is matched to an existing attachment by its source URL when an earlier import downloaded it (`_taw_interchange_source`; the copy may have been renamed `photo-1.jpg`), then by its path under uploads (`2024/05/photo.jpg`), then by filename, else sideloaded from `url` (with its title / description / alt / caption; a caption keeps its markup). A matched attachment whose alt text, caption, title or description differ is updated (policy `update`). The dry run lists media as records of kind `media` keyed by that path: `create` (would be downloaded), `update` (metadata differs), `missing` (not here and no URL) — media that already matches isn't listed. A file the snapshot lists that this site doesn't have and can't get is **cleared** wherever it's referenced (image fields, files lists, block attributes), never left pointing at an unrelated attachment with the same number.
+- **Media:** each `media[]` entry is matched first to an attachment an earlier import brought for it, by what that import recorded (since v1.107.0: the source URL in `_taw_interchange_source`, the entry's `file` in `_taw_interchange_file`, and in `_taw_interchange_sha256` the sha256 of the bytes as they arrived, before WordPress scaled them to `-scaled` or converted them to AVIF/WebP; the copy may also have been renamed `photo-1.jpg`). Such an attachment matches only while the incoming file holds the same bytes: the staged file's hash, else the entry's `sha256`. So re-importing the same snapshot with the same staged files matches every image and adds none, and a file whose bytes changed is a new file. Before v1.107.0 a staged file recorded none of this, so every re-import added another copy. Then it is matched by its path under uploads (`2024/05/photo.jpg`), then by filename, else sideloaded from `url` (with its title / description / alt / caption; a caption keeps its markup). A matched attachment whose alt text, caption, title or description differ is updated (policy `update`). The dry run lists media as records of kind `media` keyed by that path: `create` (would be downloaded), `update` (metadata differs), `missing` (not here and no URL) — media that already matches isn't listed. A file the snapshot lists that this site doesn't have and can't get is **cleared** wherever it's referenced (image fields, files lists, block attributes), never left pointing at an unrelated attachment with the same number.
 - **References travel by natural key (1.4):** IDs are mapped to this site's before the diff and the write — attachments by the media match, posts/terms/users through `refs`. In content, only the block attributes that hold IDs are rewritten (`TAW\Core\Content\BlockRefs`: core image, cover, file, media-text, gallery, video, audio, navigation links, page list, latest posts, query, and `taw/loop` sources), plus `wp-image-N` / `data-id`; content without references is left byte for byte. `post_select` values (also in repeaters, term/user fields and options), `image`/`files` values and options are mapped too. A post the snapshot names but this site lacks is dropped with a warning, never left pointing at an unrelated post; a post created later in the same import is linked on a second pass. Older snapshots (no `refs`) keep their post IDs as they were.
 - **URLs (1.4):** each media file's source URL (with its size variants and the original of a `-scaled` upload) becomes its local URL, then the source origin (`meta.source.url`) becomes this site's, in content, excerpts, every string field and TAW options (also JSON-escaped). A file in the source's uploads that this site doesn't have keeps its source URL, so it still loads. **The scheme maps both ways (v1.100.0):** a link in the source's own scheme gets this site's; one in the other scheme gets this site's other one. When both sites use the same scheme, every link keeps the one it was written with (an `http://` link on an https site stays `http://`), and between an http and an https site the mapping is its own inverse, so a pull then a publish gives back what it started from.
 - **A missing featured image** at the source removes this site's. A featured image (referenced by its path under uploads, 1.9) resolves through the media entries to the attachment it matched or became, so a renamed copy is still found, then to this site's attachment at that path. A bare name (before 1.9) counts only when it names one file. Setting it leaves one `_thumbnail_id` row: an old migration can leave several, and `update_post_meta()` alone rewrites them all. The dry run compares the attachment it resolves to with the current one (else the two paths, or names for a bare one), so the same file on both sides is never a change.
@@ -2597,6 +2627,7 @@ Scope options: `--meta=<prefix>[,…]` (also carry post meta with these key pref
 - **Apply** writes a full **maximal-scope** `Exporter` snapshot to `wp-content/uploads/taw-private/` (an `.htaccess`-denied dir) first, then: posts via `wp_insert_post`/`wp_update_post`; **meta via `Metabox::writeMeta()`**; options via `update_option`; terms via `wp_insert_term`/`wp_update_term`; users via `wp_insert_user`/`wp_update_user` (roles sanitised against the target's defined roles); comments via `wp_insert_comment`. Per-record conflict policy `update` / `create` / `skip`. **Environment settings are also import-gated** — skipped unless `--with-settings` / the admin checkbox.
 - **Writes content as an admin save does:** `apply()` lifts kses for the run (an iframe, SVG or form survives, and `&` stays `&`), and `content:import` runs as a user (`--user`, default the first administrator), so fields saved as code keep their markup and new posts get an author.
 - **The dry run compares** a post's title, excerpt, content, status, menu order, template, parent (the local post it resolves to), comment and ping status, password, date (GMT), terms per taxonomy, author, featured image and fields; a term's name, description, parent, meta and fields; an option, term or comment `delete` shows as `would-delete`.
+- **Partial records (v1.107.0):** on an update, a property the record leaves out (`title`, `status`, `excerpt`, `content`, `menu_order`, like `comment_status`, `password`, `terms` and `featured_media` before it) stays as the post has it, so a record carrying only `fields` changes only those fields. Present but empty (`"content": ""`) still clears it. A new post still gets the defaults (title = slug, `publish`, empty content and excerpt, order 0). The dry run and `content:diff` agree: no change for a property the newer record doesn't carry. The exporter always writes all of them, so a full snapshot imports exactly as before.
 - **Safe failures:** a post write that fails is reported and nothing else is written for it. A field or option no fieldset or options page registers is written as the snapshot has it (an array stays an array). A user whose roles this site doesn't define keeps the role they have. A page whose slug a sideloaded attachment took gets it back.
 - **Failures and undo (v1.86.0):** the rollback snapshot and an **import journal** (`uploads/taw-private/import-*.json`) are written before anything else; if either can't be written, nothing is imported (`error`). A record whose write throws is listed under `failed` and the rest carry on. The journal records, per record the import touched (posts and attachments, terms, options, users, comments, with their meta), only the values it changed (before and after), what it created and what it deleted — captured from WordPress's own hooks while the import runs (`Content\WpRecords::watch()`), so files it downloads, slugs it reclaims and comment threading are in it too. **`content:import --undo`** previews undoing the last import (or `--undo=<journal>`), `--yes` does it: a value goes back only while it still equals what the import left (an edit made since is kept, and listed), created records are deleted (files too) unless edited since, deleted ones are recreated; the journal is renamed `undone-…`. Tools → TAW Data shows the same as an *Undo this import* button on the import report. With `--json`, the exit code says only whether anything was imported; read `failed`, `error` and `journal`.
 - **Report:** created / updated / skipped / deleted / failed / media sideloaded / journal / warnings (registry drift, unresolved author/parent, undefined role, missing media, unregistered fields) / rollback path.

@@ -974,7 +974,19 @@ Then render in a template:
 Form::display('contact');
 ```
 
-**Form field types:** `text`, `email`, `tel`, `url`, `textarea`, `select`, `checkbox`, `date`. Fields support `required`, `placeholder`, `width` (12-column grid %, e.g. `50`), `rows` (textarea), `conditions`, and validation rules (`min_length`, `max_length`, `pattern`, `min`/`max` on `number` fields — see Security below).
+**Form field types:** `text`, `email`, `tel`, `url`, `textarea`, `select`, `checkbox`, `date`. Fields support `required`, `placeholder`, `width` (12-column grid %, e.g. `50`), `rows` (textarea), `conditions`, `autocomplete`, and validation rules (`min_length`, `max_length`, `pattern`, `min`/`max` on `number` fields — see Security below).
+
+**Field and form wording** (`taw/core` ≥ v1.107.0):
+
+| Key | Where | What it does |
+|-----|-------|--------------|
+| `placeholder` | `select` field | The empty choice's text (still `value=""`, `disabled selected`). Without it: "Select an option…". Each select can have its own. |
+| `autocomplete` | any `input`, `select` or `textarea` field | Printed as the `autocomplete` attribute (escaped). Never inferred: set it on the fields that ask for the visitor's own details (`given-name`, `family-name`, `email`, `tel`, `organization`, `street-address`…), as WCAG 2.2 AA 1.3.5 requires. Without it no attribute. |
+| `messages.general` | form | Replaces "Something went wrong. Please try again." (an `on_submit` callback threw something other than a `\RuntimeException`) and the script's "A network error occurred. Please try again." (the request itself failed). |
+
+Don't swap these strings with a `gettext` filter, and don't regex `autocomplete` into buffered form markup: use the keys.
+
+**`form.css` only on pages with a form** (`taw/core` ≥ v1.107.0): `add_filter('taw_form_css_enqueue', fn (bool $on) => $pageHasAForm ? $on : false)` keeps the stylesheet off pages the theme knows print no form (it's applied in `wp_enqueue_scripts` with `true`). If a form prints there anyway, `Form::display()` prints the `<link>` right before the form, so it's never unstyled. Use the filter instead of dequeuing `taw-form`.
 
 **`submit_icon`** — optionally renders an icon after the submit button's label: a Lucide icon name (`Lucide::render()` — no `enable()` needed, same as any direct template call to it) or raw `'<svg>...</svg>'`/HTML, printed as-is inside `<span class="taw-btn-icon" aria-hidden="true">`. Nothing renders when unset, empty, or an unrecognized icon name.
 
@@ -1725,7 +1737,8 @@ flash is an acceptable, standard critical-CSS tradeoff; a layout *jump* is not.
 **The form stylesheet hides gaps; making it async exposes them.** taw/core's form stylesheet
 (`taw-form`) is the one plain `<link>` left in `<head>` by default: it holds first paint until most
 of the async CSS has arrived, so a thin `critical.scss` *looks* fine, at the cost of LCP (on one
-live site, 450 ms of render-blocking on mobile). `add_filter('taw_form_css_async', '__return_true')`
+live site, 450 ms of render-blocking on mobile; on pages without a form, `taw_form_css_enqueue`
+(taw/core 1.107.0+, § Form System) removes it altogether). `add_filter('taw_form_css_async', '__return_true')`
 (taw/core 1.93.4+; it was the default in 1.93.3 only) loads it async too, and then the page paints
 with `critical.scss` alone: every difference from `app.css` above the fold shifts the layout when
 `app.css` lands (measured on four sites: desktop CLS from ~0 to ~1.0, from things like a single

@@ -2228,6 +2228,16 @@ class Importer
             'post_content' => BlockRefs::rewrite((string) ($incoming['content'] ?? ''), $this->refs()),
             'menu_order'   => (int) ($incoming['menu_order'] ?? 0),
         ];
+        // An update leaves what the record doesn't carry as the post has it
+        // (a record with only `fields`); present but empty still clears. A
+        // new post gets the defaults above. The plan compares the same way.
+        if ($existing) {
+            foreach (self::OWN_COLUMNS as $prop => $column) {
+                if (!array_key_exists($prop, $incoming)) {
+                    unset($postArr[$column]);
+                }
+            }
+        }
 
         foreach (['comment_status', 'ping_status'] as $prop) {
             if (array_key_exists($prop, $incoming)) {
@@ -2341,6 +2351,12 @@ class Importer
 
         return ['bucket' => $bucket, 'label' => $label];
     }
+
+    /** The columns a new post gets a default for when its record leaves them out. */
+    private const OWN_COLUMNS = [
+        'title' => 'post_title', 'status' => 'post_status', 'excerpt' => 'post_excerpt',
+        'content' => 'post_content', 'menu_order' => 'menu_order',
+    ];
 
     /** The wp_insert_post() columns each of a post's own values is written through. */
     private const KEEP_COLUMNS = [
