@@ -77,8 +77,11 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
-      - name: Bump taw/core to latest
-        run: composer update taw/core --with-dependencies --no-interaction --prefer-dist --no-progress
+      - name: Bump taw/core (and the companion, when the theme has it) to latest
+        run: |
+          packages=(taw/core)
+          if grep -q '"name": "taw/hub-companion"' composer.lock; then packages+=(taw/hub-companion); fi
+          composer update "${packages[@]}" --with-dependencies --no-interaction --prefer-dist --no-progress
 
       - name: Run sync check and apply Tier 1
         id: sync

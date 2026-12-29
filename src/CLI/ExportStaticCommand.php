@@ -191,7 +191,7 @@ class ExportStaticCommand extends Command
             );
 
         $uploadsSrc    = wp_get_upload_dir()['basedir'];
-        $uploadsCopied = $uploadsSrc !== '' && $this->copyIfExists($uploadsSrc, $outDir . '/wp-content/uploads');
+        $uploadsCopied = $this->copyIfExists($uploadsSrc, $outDir . '/wp-content/uploads');
 
         // --- Report ---
         if (!empty($exported)) {

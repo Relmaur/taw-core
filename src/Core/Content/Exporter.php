@@ -354,7 +354,7 @@ class Exporter
             }
             $keyedBy[$fieldKey] = $key;
 
-            $raw = is_array($rawValues) ? ($rawValues[0] ?? '') : $rawValues;
+            $raw = $rawValues[0] ?? '';
             $decoded = FieldCodec::decode($config, $raw);
             $fields[$fieldKey] = $decoded;
 
@@ -379,7 +379,7 @@ class Exporter
             if (!$wanted) {
                 continue;
             }
-            $rawMeta[$key] = maybe_unserialize(is_array($rawValues) ? ($rawValues[0] ?? '') : $rawValues);
+            $rawMeta[$key] = maybe_unserialize($rawValues[0] ?? '');
             $this->collectValue(['type' => 'text', 'unregistered' => true], $rawMeta[$key]);
         }
         ksort($rawMeta);
@@ -627,7 +627,7 @@ class Exporter
             }
             // Unserialized (1.5): the importer writes the value, and a
             // serialized string would be stored serialized twice.
-            $out[(string) $key] = maybe_unserialize(is_array($values) ? ($values[0] ?? '') : $values);
+            $out[(string) $key] = maybe_unserialize($values[0] ?? '');
         }
         return $out;
     }

@@ -139,6 +139,30 @@ final class UpdaterTest extends TestCase
         $this->assertSame('', trim((string) shell_exec('git -C ' . escapeshellarg($this->dir) . ' status --porcelain -- . ":!.taw"')), 'everything committed but the report');
     }
 
+    /** The companion ships with the theme's lock, so an update brings its fixes too. */
+    public function test_the_companion_updates_with_taw_core_when_the_theme_has_it(): void
+    {
+        $lock = ['packages' => [['name' => 'taw/core', 'version' => 'v1.90.0'], ['name' => 'taw/hub-companion', 'version' => 'v0.5.0']]];
+        file_put_contents($this->dir . '/composer.lock', json_encode($lock));
+        exec('git -C ' . escapeshellarg($this->dir) . ' commit -qam companion');
+
+        $this->assertSame('updated', $this->updater()->run()['status']);
+        $this->assertContains('composer update taw/core taw/hub-companion --with-dependencies --no-interaction', $this->ran);
+    }
+
+    public function test_a_pinned_taw_core_still_gets_the_companions_fixes(): void
+    {
+        $lock = ['packages' => [['name' => 'taw/core', 'version' => 'v1.90.0'], ['name' => 'taw/hub-companion', 'version' => 'v0.5.0']]];
+        file_put_contents($this->dir . '/composer.lock', json_encode($lock));
+        file_put_contents($this->dir . '/taw.json', json_encode(['update' => ['core' => 'pinned:1.90.0']]));
+        exec('git -C ' . escapeshellarg($this->dir) . ' add -A && git -C ' . escapeshellarg($this->dir) . ' commit -qm pinned');
+
+        $r = $this->updater()->run();
+        $this->assertContains('composer update taw/hub-companion --no-interaction', $this->ran);
+        $this->assertSame([], array_filter($this->ran, fn ($l) => str_starts_with($l, 'composer') && str_contains($l, 'taw/core')), json_encode($r['failure']));
+        $this->assertContains('taw/core stays at 1.90.0 (pinned in taw.json)', $this->said);
+    }
+
     public function test_it_says_what_it_is_doing_as_it_goes(): void
     {
         $this->updater()->run();

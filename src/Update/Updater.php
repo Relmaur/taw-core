@@ -25,6 +25,8 @@ final class Updater
 {
     public const REPORT = '.taw/update-report';
 
+    private const COMPANION = 'taw/hub-companion';
+
     /** @var \Closure(): \DateTimeImmutable */
     private \Closure $now;
 
@@ -111,10 +113,11 @@ final class Updater
             return $this->fail($result, 'branch');
         }
 
-        // 1. taw/core, within the policy's range. The theme's own post-update hook
-        // is held back: the migrations run below, through the new taw/core.
+        // 1. taw/core, within the policy's range, and the companion within the
+        // theme's own. The theme's own post-update hook is held back: the
+        // migrations run below, through the new taw/core.
         $core = $this->coreCommand($policy, (string) $result['core']['from']);
-        $this->say($core === null ? 'taw/core stays at ' . ltrim((string) $result['core']['from'], 'v') . ' (pinned in taw.json)' : 'Updating taw/core (taw.json: core = ' . $policy->core() . ')');
+        $this->say($policy->pinnedVersion() !== null && ltrim((string) $result['core']['from'], 'v') === $policy->pinnedVersion() ? 'taw/core stays at ' . ltrim((string) $result['core']['from'], 'v') . ' (pinned in taw.json)' : 'Updating taw/core (taw.json: core = ' . $policy->core() . ')');
         if ($core !== null && !$this->step($result, 'composer', array_merge($this->composer, $core), ['TAW_NO_UPGRADE' => '1'])) {
             return $this->fail($result, 'composer');
         }
@@ -188,16 +191,25 @@ final class Updater
     }
 
     /**
-     * The Composer command for taw/core's range, or null when a pin already holds.
+     * The Composer command for taw/core's range and the theme's companion (the
+     * signed receiver taw-fleet talks to, when the theme has it), or null when
+     * a pin already holds and there's no companion.
      *
      * @return list<string>|null
      */
     private function coreCommand(Policy $policy, string $installed): ?array
     {
         if (($pin = $policy->pinnedVersion()) !== null) {
-            return ltrim($installed, 'v') === $pin ? null : ['require', 'taw/core:' . $pin, '--update-with-dependencies', '--no-interaction'];
+            if (ltrim($installed, 'v') === $pin) {
+                return $this->locked(self::COMPANION) === '' ? null : ['update', self::COMPANION, '--no-interaction'];
+            }
+
+            return ['require', 'taw/core:' . $pin, '--update-with-dependencies', '--no-interaction'];
         }
         $command = ['update', 'taw/core', '--with-dependencies', '--no-interaction'];
+        if ($this->locked(self::COMPANION) !== '') {
+            array_splice($command, 2, 0, [self::COMPANION]);
+        }
         if ($policy->core() === 'patch' && $installed !== '') {
             $command[] = '--with=taw/core:' . $policy->coreConstraint($installed);
         }
@@ -386,10 +398,16 @@ final class Updater
      */
     private function installedCore(): string
     {
+        return $this->locked('taw/core');
+    }
+
+    /** A package's version, as {@see installedCore()} reads it; "" when the theme doesn't have it. */
+    private function locked(string $name): string
+    {
         foreach (['/composer.lock', '/vendor/composer/installed.json'] as $file) {
             $data = is_file($this->themeDir . $file) ? json_decode((string) file_get_contents($this->themeDir . $file), true) : null;
             foreach (is_array($data) ? ($data['packages'] ?? $data) : [] as $package) {
-                if (is_array($package) && ($package['name'] ?? '') === 'taw/core') {
+                if (is_array($package) && ($package['name'] ?? '') === $name) {
                     return (string) ($package['version'] ?? '');
                 }
             }
