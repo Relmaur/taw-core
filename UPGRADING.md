@@ -1050,6 +1050,16 @@ saves the metaboxes.
 **Check:** on a page with a WYSIWYG field in a repeater, type in its Visual tab, save, reload: the text is there.
 Nothing to migrate; stored data is unchanged. **Undo:** `composer update taw/core:1.102.1`.
 
+### v1.108.0: an update also brings the TAW companion
+
+**What changed.** `taw update` and the weekly Framework Sync job update `taw/hub-companion` along with taw/core
+when the theme's `composer.lock` has it, within the range `composer.json` allows. Before, its fixes reached a site
+only when someone ran `composer update taw/hub-companion`. A pinned taw/core stays pinned; the companion still
+updates.
+
+**Check:** nothing. An update whose lock moves both packages is expected.
+**Undo:** `composer update taw/hub-companion:<version>` puts an earlier companion back.
+
 ### v1.107.0: re-imported media match, partial records, form wording and form.css
 
 **What changed.** Two content import fixes and four opt-in form settings. A site that uses none of the new

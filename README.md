@@ -2275,7 +2275,7 @@ file is listed with its errors, and updates refuse to run until it's fixed: neve
 `taw update` is the whole update of a theme, as its `taw.json` says, with no questions
 (`TAW\Update\Updater`): preflight (valid policy, clean git tree, no earlier update waiting) → a branch
 `taw/update-<date>` → `composer update taw/core` within the range (`--with taw/core:~x.y.z` for `patch`,
-`composer require` for a pin) → framework files (`sync --apply`, `--apply-manifests`, then Composer for the
+`composer require` for a pin), with `taw/hub-companion` when the theme's lock has it (v1.108.0) → framework files (`sync --apply`, `--apply-manifests`, then Composer for the
 packages those added) → migrations → checks (`lint`, `phpstan`, `test`, `build`; one that can't run here, like
 `smoke` or a build without `node_modules`, is marked "not run here", never passed) → commit → deliver
 (`branch`, `pr`, or `pr+merge` via GitHub auto-merge). Every step after Composer runs through the new
