@@ -221,7 +221,7 @@ new Metabox([
 | `text` | Single-line |
 | `textarea` | `rows` key |
 | `url` | Validated |
-| `number` | `min`, `max`, `step` |
+| `number` | `min`, `max`, `step`. An empty one is stored empty, not as 0 (v1.109.1) |
 | `select` | `options` as `['value' => 'Label']` |
 | `checkbox` | Stored as `'1'` / `'0'` |
 | `wysiwyg` | WordPress rich text |

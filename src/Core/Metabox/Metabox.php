@@ -4242,7 +4242,7 @@ class Metabox
             'text', 'select' => sanitize_text_field($value),
             'textarea'       => sanitize_textarea_field($value),
             'url'            => esc_url_raw($value),
-            'number'         => floatval($value),
+            'number'         => self::sanitizeNumberValue($value),
             'image'          => absint($value),
             'wysiwyg'        => wp_kses_post($value),
             'checkbox'       => in_array($value, ['1', 1, true], true) ? '1' : '0',
@@ -4534,7 +4534,7 @@ class Metabox
             'text', 'select' => sanitize_text_field($value),
             'textarea'       => sanitize_textarea_field($value),
             'url'            => esc_url_raw($value),
-            'number'         => floatval($value),
+            'number'         => self::sanitizeNumberValue($value),
             'image'          => absint($value),
             'wysiwyg'        => wp_kses_post($value),
             'checkbox'       => in_array($value, ['1', 1, true], true) ? '1' : '0',
@@ -4923,6 +4923,15 @@ class Metabox
         }
 
         return (string) wp_json_encode($sanitized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * A number field's value. Empty stays empty: 0 is an answer, and a page
+     * would show it.
+     */
+    public static function sanitizeNumberValue(mixed $value): float|string
+    {
+        return $value === null || (is_string($value) && trim($value) === '') ? '' : floatval($value);
     }
 
     /**

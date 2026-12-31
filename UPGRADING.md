@@ -92,6 +92,7 @@ release, so a rollback is `composer update taw/core:<old version>` (or restoring
 | < v1.106.1 | `content:import --staged` dry runs list a file that isn't in the folder as missing, as the apply does (a bug fix) |
 | < v1.107 | Re-importing staged media no longer duplicates it; a partial import record leaves the rest of the post alone (two bug fixes); forms: a select's empty choice, `autocomplete`, `messages.general`, `taw_form_css_enqueue`, all opt-in |
 | < v1.109 | A block theme's block shows a plain `.css` or view `.js` that Vite didn't build, instead of logging it as missing; the parts that TAW Studio's themes need, off everywhere else |
+| < v1.109.1 | A number field that is left or made empty is stored empty instead of as 0 (a bug fix) |
 | any | New, opt-in features you may want (see the end) |
 
 ## Per version
@@ -1176,6 +1177,21 @@ given to `useEmailit()`.
 show styles that were missing. New classic themes ask for WordPress 7.0; existing themes keep what their `style.css` says.
 Nothing to migrate.
 **Undo:** `composer update taw/core:1.108.0`. Not in a theme compiled by TAW Studio: its pages call these classes.
+
+### v1.109.1: an empty number stays empty
+
+**What changed.** A bug fix. A `number` field that was empty when a post, term, user or options page was saved was stored
+as 0, so a page could show "0" for something nobody filled in. Now it's stored empty, as every other field is. The same goes for
+rows of a repeater, imports and `taw fields:set`. A row where nothing is filled in is no longer kept because of its
+number. A 0 that someone types is still stored.
+
+What is stored already doesn't change: those zeros stay until the post is saved with the field empty. In the block editor's data
+panel (`"ui": "panel"`) an empty number still reads as 0, because WordPress's own REST code does that.
+
+**Check:** in the theme, look for sums with a number field's raw value, like `Metabox::get($id, 'price') * 2`. With an empty one PHP
+stops with an error, as it always did for a post that was never saved. Use `Taw::post($id)->field('price')->float()`, or
+`(float)`. Nothing to migrate.
+**Undo:** `composer update taw/core:1.109.0`.
 
 ## Opt-in features you may want
 
