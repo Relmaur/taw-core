@@ -153,4 +153,50 @@ final class FieldMetaRegistrarTest extends TestCase
         $this->assertNull(($this->restFields['user:taw_author_links']['get_callback'])(['id' => 8]), 'no value for a user you cannot edit');
         $this->assertArrayNotHasKey('page:_taw_author_twitter', $this->byType, '"user" is not a page slug');
     }
+
+    /**
+     * WordPress reads an empty number as 0 and refuses an empty one. The
+     * editor sends every meta value with each save, so both must hold for
+     * any change to a post with an empty number.
+     */
+    public function test_the_editor_gets_null_for_an_empty_number_and_can_send_it_back(): void
+    {
+        Functions\when('is_wp_error')->alias(static fn (mixed $thing): bool => $thing instanceof \WP_Error);
+        Functions\when('get_post_meta')->alias(static fn (int $id, string $key): string => $id === 5 && $key === '_taw_year' ? '1987' : '');
+        new Metabox(['id' => 'book_details', 'title' => 'Book', 'screens' => ['book'], 'fields' => [
+            ['id' => 'year', 'type' => 'number'],
+            ['id' => 'pages', 'type' => 'number'],
+            ['id' => 'fade', 'type' => 'range'],
+            ['id' => 'author', 'type' => 'text'],
+        ]]);
+        new Metabox(['id' => 'movie_details', 'title' => 'Movie', 'screens' => ['movie'], 'fields' => [
+            ['id' => 'director', 'type' => 'text'],
+        ]]);
+        FieldMetaRegistrar::registerPostMeta();
+
+        foreach (['_taw_year', '_taw_pages', '_taw_fade'] as $key) {
+            $prepare = $this->byType["book:{$key}"]['show_in_rest']['prepare_callback'];
+            $this->assertSame('', $this->byType["book:{$key}"]['show_in_rest']['schema']['default'], 'never stored reads as empty too');
+            $this->assertNull($prepare('', new \WP_REST_Request(params: ['context' => 'edit']), []), $key);
+        }
+        $this->assertTrue($this->byType['book:_taw_author']['show_in_rest']);
+        $this->assertTrue(has_filter('rest_pre_insert_book'));
+        $this->assertFalse(has_filter('rest_pre_insert_movie'), 'no numbers, no hook');
+
+        $keys = ['_taw_year', '_taw_pages', '_taw_fade'];
+        $sent = static function (array $params) use ($keys): mixed {
+            $request = new \WP_REST_Request(params: $params);
+            FieldMetaRegistrar::acceptEmptyNumbers(new \stdClass(), $request, $keys);
+
+            return $request['meta'];
+        };
+        $this->assertSame(
+            ['_taw_year' => null, '_taw_author' => ''],
+            $sent(['id' => 5, 'meta' => ['_taw_year' => '', '_taw_pages' => '', '_taw_fade' => null, '_taw_author' => '']]),
+            'emptied: deleted. Empty already: left out. Other types: as sent'
+        );
+        $this->assertSame(['_taw_year' => 0, '_taw_pages' => 12], $sent(['id' => 5, 'meta' => ['_taw_year' => 0, '_taw_pages' => 12]]), 'a 0 is a value');
+        $this->assertSame([], $sent(['meta' => ['_taw_year' => '']]), 'a new post');
+        $this->assertNull($sent(['id' => 5]));
+    }
 }

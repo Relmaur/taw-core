@@ -77,6 +77,16 @@ final class FieldMetaRegistrar
 
         foreach ($byPostType as $postType => $fields) {
             $restOwner = self::restOwners($fields);
+            $numbers = array_keys(array_filter($fields, static fn (array $config): bool => self::isNumeric((string) ($config['type'] ?? 'text'))));
+            if ($numbers !== []) {
+                // After the data panel's validation (10), which must see what was sent.
+                add_filter(
+                    "rest_pre_insert_{$postType}",
+                    static fn (mixed $prepared, mixed $request): mixed => self::acceptEmptyNumbers($prepared, $request, $numbers),
+                    20,
+                    2
+                );
+            }
 
             foreach ($fields as $metaKey => $config) {
                 $type = (string) ($config['type'] ?? 'text');
@@ -227,10 +237,66 @@ final class FieldMetaRegistrar
         register_post_meta($postType, $metaKey, [
             'type'              => self::SCALAR_REST_TYPE[$type] ?? 'string',
             'single'            => true,
-            'show_in_rest'      => true,
+            // Without this default, prepareNumber() gets WordPress's 0 for a
+            // number that was never stored, and can't tell it from a real one.
+            'show_in_rest'      => self::isNumeric($type)
+                ? ['schema' => ['default' => ''], 'prepare_callback' => [self::class, 'prepareNumber']]
+                : true,
             'sanitize_callback' => static fn ($value) => Metabox::sanitizeForStorage($config, $value),
             'auth_callback'     => static fn ($allowed, $meta, $objectId): bool => current_user_can('edit_post', (int) $objectId),
         ]);
+    }
+
+    private static function isNumeric(string $type): bool
+    {
+        return (self::SCALAR_REST_TYPE[$type] ?? '') === 'number';
+    }
+
+    /**
+     * A number for a response. WordPress turns an empty one into 0, and the
+     * block editor sends every meta value back with each save, so changing
+     * one field would store that 0 in all the empty ones. The editor (`edit`
+     * context) gets null instead; public responses keep WordPress's 0.
+     *
+     * @param array<string, mixed> $args
+     */
+    public static function prepareNumber(mixed $value, \WP_REST_Request $request, array $args): mixed
+    {
+        if ($value === '' && $request['context'] === 'edit') {
+            return null;
+        }
+
+        return \WP_REST_Meta_Fields::prepare_value($value, $request, $args);
+    }
+
+    /**
+     * rest_pre_insert_{post_type}: let a number be emptied. WordPress refuses
+     * '' for a number, and null (which deletes the value) when nothing valid
+     * is stored. So '' becomes null, and an empty one that is empty already
+     * is left out.
+     *
+     * @param list<string> $metaKeys
+     */
+    public static function acceptEmptyNumbers(mixed $prepared, mixed $request, array $metaKeys): mixed
+    {
+        if (!$request instanceof \WP_REST_Request || is_wp_error($prepared) || !is_array($request['meta'] ?? null)) {
+            return $prepared;
+        }
+
+        $meta = $request['meta'];
+        foreach ($metaKeys as $key) {
+            if (!array_key_exists($key, $meta) || !in_array($meta[$key], ['', null], true)) {
+                continue;
+            }
+            if (is_numeric(get_post_meta((int) $request['id'], $key, true))) {
+                $meta[$key] = null;
+            } else {
+                unset($meta[$key]);
+            }
+        }
+        $request->set_param('meta', $meta);
+
+        return $prepared;
     }
 
     /**
