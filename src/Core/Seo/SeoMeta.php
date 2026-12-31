@@ -69,9 +69,18 @@ final class SeoMeta
     private const OUTPUT_MODE_FORCE_ON = 'force_on';
     private const OUTPUT_MODE_FORCE_OFF = 'force_off';
 
+    private static bool $isPrinting = false;
+
+    /** Whether the head tags come from here. Not in a theme without Theme::boot(), or next to an SEO plugin. */
+    public static function isPrinting(): bool
+    {
+        return self::$isPrinting;
+    }
+
     public function __construct()
     {
-        if (!self::isSeoPluginActive()) {
+        self::$isPrinting = !self::isSeoPluginActive();
+        if (self::$isPrinting) {
             add_action('init', [$this, 'registerMetabox']);
             add_action('wp_head', [$this, 'renderHeadTags'], 1);
             add_filter('document_title_parts', [$this, 'filterDocumentTitle']);

@@ -1201,7 +1201,8 @@ $url = $vite->url('src/images/logo.svg');
 - **`block($dir, $args, $editorScriptDeps)`:**
   - registers each `file:` asset in block.json through Vite;
   - leaves plain handles alone;
-  - drops an unbuilt file instead of letting WordPress register the raw `.tsx`;
+  - loads a plain `.css` or view `.js` that Vite didn't build as it is;
+  - drops any other unbuilt file instead of letting WordPress register the raw `.tsx`;
   - adds CSS extracted from the editor/view script to `editorStyle`/`viewStyle`.
 
   The editor script depends on `Vite::EDITOR_SCRIPT_DEPS` unless you pass your own list.
@@ -2225,7 +2226,7 @@ update with `composer update taw/core`. A theme's `bin/taw` hands over to it, so
 keeps its own version. From another folder, name the theme: `taw @<site> <command>` (`@<site>/<theme>` when a
 site has two TAW themes). Where `taw` isn't installed (CI, another machine), `vendor/bin/taw` is the same
 command, run from the theme folder. The examples below use `taw`. A classic theme gets every command below; a block theme
-(`theme.json` + `templates/`) gets `schema:validate`, `skills:sync`, `policy`, `docs:sync`, `upgrade` and `update`. **Your own commands** go through
+(`theme.json` + `templates/`) gets `schema:validate`, `skills:sync`, `policy`, `docs:sync`, `upgrade`, `update` and `studio:pages`. **Your own commands** go through
 `TAW\CLI\CommandRegistry`, from a file the theme's `composer.json` autoloads (never `bin/`, which the
 scaffold owns):
 
@@ -2234,6 +2235,25 @@ TAW\CLI\CommandRegistry::add(fn (string $themeDir) => new App\Cli\ReportCommand(
 ```
 
 A registered command can't take a core command's name. `$TAW_THEME_DIR` points the tool at another theme.
+
+### Themes compiled by TAW Studio
+
+`TAW\Core\Studio` holds what the generated blocks call ([ADR-0022](docs/adr/0022-taw-studio-runtime.md)). It isn't meant
+for blocks written by hand, and does nothing in a theme without `src/studio/site.json`.
+
+In a classic theme a component also works in a template written by hand:
+
+```php
+<?= TAW\Core\Studio\Component::render('taw-theme/studio-hero', ['heading' => 'Hello']) ?>
+```
+
+A page template like `page-about.html` or `page-about.php` shows only when the site has a page at `/about/`. The admin says which pages are
+missing, with a button that creates them. From a terminal:
+
+```bash
+taw studio:pages             # which are missing
+taw studio:pages --create    # create and publish them
+```
 
 ### Update policy (`taw.json`, v1.91.0)
 
@@ -2343,9 +2363,10 @@ it) and the repository's variables `DEPLOY_METHOD` (`rsync`|`git`), `DEPLOY_HOST
 `DEPLOY_GIT_BRANCH`, `DEPLOY_GIT_PATH`, `DEPLOY_KNOWN_HOSTS` (the server's host keys, pinned at setup: never
 trusted on first use), and one secret, `DEPLOY_SSH_KEY` (loaded into ssh-agent, never on a command line). No
 `DEPLOY_METHOD`, no deploy. The work is `resources/ci/deploy.sh`: it builds the payload (the theme minus `.git`,
-`node_modules`, tests, `.claude`, `.taw`, `.sync`, `.env*`, `*.md`, dev configs, and the theme's own
-`.deployignore` patterns), **refuses** it when it holds a dump, a snapshot, `.env`, `wp-config.php` or a private
-key (the `check-committed-files.sh` rules), then ships it. `DEPLOY_DRY_RUN=1` builds and checks without shipping.
+`node_modules`, tests, `.claude`, `.taw`, the root `studio/` when it is a TAW Studio project, `.sync`, `.env*`, `*.md`,
+dev configs, and the theme's own `.deployignore` patterns), **refuses** it when it holds a dump, a snapshot,
+`.env`, `wp-config.php` or a private key (the `check-committed-files.sh` rules), then ships it.
+`DEPLOY_DRY_RUN=1` builds and checks without shipping.
 Themes with their own deploy workflow keep it.
 
 ```bash

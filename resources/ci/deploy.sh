@@ -65,6 +65,12 @@ phpstan-baseline.neon
 *.wpress.*
 *.exe
 EOF
+# A TAW Studio project and its list of generated files. The leading slash keeps it to the theme's root: what
+# Studio generates, in Blocks/Studio/ and src/blocks/studio-*, has to ship. A studio/ folder of the site's own
+# ships too: left out of the payload, it would be deleted on the server.
+if [ -f studio/taw.toml ] || [ -f studio/generated.json ]; then
+    echo '/studio/' >> "$excludes"
+fi
 if [ -f .deployignore ]; then
     grep -vE '^\s*(#|$)' .deployignore >> "$excludes" || true
 fi

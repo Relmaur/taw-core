@@ -116,6 +116,38 @@ final class DeployScriptTest extends TestCase
         $this->assertStringContainsString('DEPLOY_GIT_PATH must be a relative path', $out);
     }
 
+    public function test_the_studio_project_stays_behind_and_what_it_generated_ships(): void
+    {
+        $generated = [
+            'Blocks/Studio/Hero/Hero.php',
+            'resources/studio/logo.svg',
+            'src/blocks/studio-hero/render.php',
+        ];
+        foreach ([...$generated, 'studio/taw.toml', 'studio/generated.json', 'studio/pages/index.taw'] as $path) {
+            @mkdir(dirname($this->theme . '/' . $path), 0777, true);
+            file_put_contents($this->theme . '/' . $path, "x\n");
+        }
+        $remote = $this->dir . '/host.git';
+        exec('git init -q --bare ' . escapeshellarg($remote));
+        [$code, $out] = $this->deploy(['DEPLOY_METHOD' => 'git', 'DEPLOY_GIT_REMOTE' => $remote]);
+        $this->assertSame(0, $code, $out);
+        $files = (string) shell_exec('git -C ' . escapeshellarg($remote) . ' ls-tree -r --name-only master');
+        $studio = array_values(preg_grep('/studio/i', explode("\n", $files)) ?: []);
+        $this->assertSame(array_map(static fn (string $path): string => 'wp-content/themes/acme/' . $path, $generated), $studio);
+    }
+
+    public function test_a_studio_folder_of_the_sites_own_ships(): void
+    {
+        mkdir($this->theme . '/studio');
+        file_put_contents($this->theme . '/studio/booking.php', "x\n");
+        $remote = $this->dir . '/host.git';
+        exec('git init -q --bare ' . escapeshellarg($remote));
+        [$code, $out] = $this->deploy(['DEPLOY_METHOD' => 'git', 'DEPLOY_GIT_REMOTE' => $remote]);
+        $this->assertSame(0, $code, $out);
+        $files = (string) shell_exec('git -C ' . escapeshellarg($remote) . ' ls-tree -r --name-only master');
+        $this->assertStringContainsString('themes/acme/studio/booking.php', $files);
+    }
+
     public function test_the_stub_passes_only_what_the_shared_workflow_takes(): void
     {
         $root = dirname(__DIR__, 3);

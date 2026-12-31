@@ -14,6 +14,7 @@ use TAW\Core\Loop\Loop;
 use TAW\Core\Rest\ContentEndpoint;
 use TAW\Core\Rest\FieldMetaRegistrar;
 use TAW\Core\Schema\Compiler;
+use TAW\Core\Studio\Site as StudioSite;
 
 // Deliberately NO `if (!defined('ABSPATH')) exit;` guard: this is a pure class
 // definition, and `bin/taw` commands may autoload it before WordPress boots —
@@ -95,6 +96,8 @@ final class Boot
         Bindings::register();
         // The TAW Loop blocks (ADR-0014), after the bindings they build on.
         Loop::register();
+        // What TAW Studio wrote into the theme (ADR-0022). Only an init check without its site.json.
+        StudioSite::register();
     }
 
     /**

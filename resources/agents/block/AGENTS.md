@@ -27,6 +27,7 @@ A TAW block (FSE) theme, built from the taw-gutenberg scaffold: a **data-only co
 | `app/Setup/Blocks.php` | Registers every `src/blocks/*/block.json` at `init` through `Assets\Vite::block()` |
 | `app/Setup/Assets.php` | Site-wide front-end/editor entries (none shipped: list them in `FRONTEND`/`EDITOR` and in vite.config.js) |
 | `src/blocks/<name>/` | One block: `block.json` (`file:./index.tsx`, `file:./style.scss`), TSX, SCSS, `*.test.ts(x)` |
+| `src/blocks/studio-*/`, `src/studio/`, `assets/studio/` | Generated from a TAW Studio project (taw/core ≥ v1.109), with some of `templates/`, `taw-schema/` and `theme.json`. Don't edit: change the project. `studio/generated.json` lists every file it wrote |
 | `vite.config.js` | Block entries auto-discovered; `GLOBAL_ENTRIES` for site-wide ones; dev server on 5174 |
 | `tests/js/` | Vitest setup and the fake `window.wp` stubs |
 | `taw-schema/*.json` | Post types, taxonomies, fieldsets, options pages (taw/core ADR-0004) |

@@ -91,6 +91,7 @@ release, so a rollback is `composer update taw/core:<old version>` (or restoring
 | < v1.106 | Forms can redirect after a successful submit (`'redirect'`); three opt-in SEO filters; `content:import --staged` dry runs list staged files as sideloaded (a bug fix); nothing changes otherwise |
 | < v1.106.1 | `content:import --staged` dry runs list a file that isn't in the folder as missing, as the apply does (a bug fix) |
 | < v1.107 | Re-importing staged media no longer duplicates it; a partial import record leaves the rest of the post alone (two bug fixes); forms: a select's empty choice, `autocomplete`, `messages.general`, `taw_form_css_enqueue`, all opt-in |
+| < v1.109 | A block theme's block shows a plain `.css` or view `.js` that Vite didn't build, instead of logging it as missing; the parts that TAW Studio's themes need, off everywhere else |
 | any | New, opt-in features you may want (see the end) |
 
 ## Per version
@@ -1160,6 +1161,21 @@ given to `useEmailit()`.
 
 **Check:** send a form whose message contains `$1`; it arrives as typed. Nothing to migrate.
 **Undo:** `composer update taw/core:1.103.0`.
+
+### v1.109.0: what themes compiled by TAW Studio need
+
+**What changed.**
+- `TAW\Core\Studio`, `taw studio:pages`, and an admin notice for pages the site still lacks. They do nothing in a theme
+  without `src/studio/site.json`, which only TAW Studio writes.
+- `Assets\Vite::block()` (block themes) loads a block's plain `.css` or view `.js` as it is when Vite's manifest doesn't
+  have it. Before, it was left out and logged as missing. Files Vite built load as before.
+- Theme deploys leave out a root `studio/` folder that holds a TAW Studio project (`taw.toml` or `generated.json`). A
+  `studio/` folder of the site's own ships as before.
+
+**Check:** nothing on a site that doesn't use TAW Studio. In a block theme whose build was out of date, a block may now
+show styles that were missing. New classic themes ask for WordPress 7.0; existing themes keep what their `style.css` says.
+Nothing to migrate.
+**Undo:** `composer update taw/core:1.108.0`. Not in a theme compiled by TAW Studio: its pages call these classes.
 
 ## Opt-in features you may want
 

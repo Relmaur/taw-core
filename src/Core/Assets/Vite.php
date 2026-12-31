@@ -274,7 +274,8 @@ final class Vite
      * Register a block from its block.json, loading its `file:` assets
      * (index.tsx, view.ts, style.scss…) through Vite.
      *
-     * Plain handles in block.json are left alone. A `file:` asset that isn't
+     * Plain handles in block.json are left alone. A plain `.css` or view `.js`
+     * that Vite didn't build loads as it is. Any other `file:` asset that isn't
      * built is dropped (with the notice) instead of letting WordPress register
      * the raw source file. CSS extracted from the editor script is added to
      * editorStyle, and from script/viewScript to style/viewStyle.
@@ -418,6 +419,10 @@ final class Vite
                 }
 
                 $handle = self::blockHandle($name, $field, (int) $index);
+                if ($field !== 'editorScript' && $this->plainAsset($handle, $source, $isScript)) {
+                    $handles[] = $handle;
+                    continue;
+                }
                 if ($isScript) {
                     $deps = $field === 'editorScript' ? $editorScriptDeps : [];
                     if ($this->script($handle, $source, $deps, false)) {
@@ -447,6 +452,31 @@ final class Vite
         }
 
         return $fields;
+    }
+
+    /**
+     * Registers a block's `.css` or `.js` as it is, when Vite didn't build it: browsers read those (TAW Studio
+     * writes them finished). Everything else needs the build, and is reported as missing without one.
+     */
+    private function plainAsset(string $handle, string $source, bool $isScript): bool
+    {
+        $extension = pathinfo($source, PATHINFO_EXTENSION);
+        if ($extension !== ($isScript ? 'js' : 'css') || $this->isDev() || $this->entry($source) !== null) {
+            return false;
+        }
+
+        $file    = $this->dir . '/' . $source;
+        $version = (string) filemtime($file);
+        if ($isScript) {
+            wp_register_script($handle, "{$this->url}/{$source}", [], $version, true);
+            $this->markModule($handle);
+        } else {
+            wp_register_style($handle, "{$this->url}/{$source}", [], $version);
+            // Lets WordPress print a small one in the page instead of asking for another file.
+            wp_style_add_data($handle, 'path', $file);
+        }
+
+        return true;
     }
 
     /**
