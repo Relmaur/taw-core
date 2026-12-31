@@ -18,6 +18,7 @@
 | `Blocks/{Name}/{Name}.php` | Block class, `TAW\Blocks\{Name}\{Name}` | Yes — primary work surface |
 | `Blocks/{Name}/index.php` | Template, receives `extract()`-ed `getData()` array | Yes |
 | `Blocks/{Name}/style.{css,scss}`, `script.js` | Auto-enqueued block assets | Yes, optional |
+| `Blocks/Studio/`, `src/studio/`, `assets/studio/`, and any file that says "Made by TAW Studio" | Generated from a TAW Studio project (taw/core ≥ v1.109). Needs no unit tests | **No** — change the project; `studio/generated.json` lists every file it wrote |
 | `inc/options.php` | `OptionsPage` fields | Yes — never touched by `update-theme` |
 | `taw-schema/*.json` | Post types, taxonomies, fieldsets, options pages as JSON (taw/core ≥ v1.44, § "Schema") — create the folder when first needed | Yes |
 | `inc/performance.php` | `Theme::performance()` config array | Yes — never touched |
@@ -30,7 +31,7 @@
 | `resources/css/app.css` | Tailwind v4 directives — imported by `app.js`, not its own Vite entry | Yes |
 | `resources/scss/critical.scss` | Inlined `<head>` CSS, keep <14 KB, no `@font-face` | Yes |
 | `resources/fonts/` | Self-hosted WOFF2 | Yes |
-| `bin/taw` | Symfony CLI, run as `taw <command>` (§ "CLI Tools"): `make:block`, `export/import:block`, `inspect`, `fields:get/set`, `sync`, `content:reindex`, `content:reindex-kb`, `schema:validate` | read-only tool, not a source dir |
+| `bin/taw` | Symfony CLI, run as `taw <command>` (§ "CLI Tools"): `make:block`, `export/import:block`, `inspect`, `fields:get/set`, `sync`, `content:reindex`, `content:reindex-kb`, `schema:validate`, `studio:pages` | read-only tool, not a source dir |
 | `tests/Unit/Blocks/{Name}Test.php` | Unit test for `{Name}::getData()` — required for every block, see § "Testing Blocks" | Yes — written alongside every new block |
 
 Full path-by-path detail: § "Quick Orientation" and § "PSR-4 Autoloading" below.
@@ -1913,7 +1914,7 @@ When you are the agent behind Lens, your instructions are `vendor/taw/core/resou
 
 | Technology | Version | Purpose |
 |---|---|---|
-| WordPress | 7.0+ | CMS |
+| WordPress | 6.0+ (7.0+ for new themes, and for blocks from TAW Studio) | CMS |
 | PHP | 8.2+ | Server-side |
 | Tailwind CSS | v4 | Utility-first CSS (via `@tailwindcss/vite`) |
 | Alpine.js | v3 | Lightweight JS reactivity |

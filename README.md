@@ -2363,7 +2363,7 @@ it) and the repository's variables `DEPLOY_METHOD` (`rsync`|`git`), `DEPLOY_HOST
 `DEPLOY_GIT_BRANCH`, `DEPLOY_GIT_PATH`, `DEPLOY_KNOWN_HOSTS` (the server's host keys, pinned at setup: never
 trusted on first use), and one secret, `DEPLOY_SSH_KEY` (loaded into ssh-agent, never on a command line). No
 `DEPLOY_METHOD`, no deploy. The work is `resources/ci/deploy.sh`: it builds the payload (the theme minus `.git`,
-`node_modules`, tests, `.claude`, `.taw`, the root `studio/` (a TAW Studio project), `.sync`, `.env*`, `*.md`,
+`node_modules`, tests, `.claude`, `.taw`, the root `studio/` when it is a TAW Studio project, `.sync`, `.env*`, `*.md`,
 dev configs, and the theme's own `.deployignore` patterns), **refuses** it when it holds a dump, a snapshot,
 `.env`, `wp-config.php` or a private key (the `check-committed-files.sh` rules), then ships it.
 `DEPLOY_DRY_RUN=1` builds and checks without shipping.

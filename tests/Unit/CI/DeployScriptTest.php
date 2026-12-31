@@ -136,6 +136,18 @@ final class DeployScriptTest extends TestCase
         $this->assertSame(array_map(static fn (string $path): string => 'wp-content/themes/acme/' . $path, $generated), $studio);
     }
 
+    public function test_a_studio_folder_of_the_sites_own_ships(): void
+    {
+        mkdir($this->theme . '/studio');
+        file_put_contents($this->theme . '/studio/booking.php', "x\n");
+        $remote = $this->dir . '/host.git';
+        exec('git init -q --bare ' . escapeshellarg($remote));
+        [$code, $out] = $this->deploy(['DEPLOY_METHOD' => 'git', 'DEPLOY_GIT_REMOTE' => $remote]);
+        $this->assertSame(0, $code, $out);
+        $files = (string) shell_exec('git -C ' . escapeshellarg($remote) . ' ls-tree -r --name-only master');
+        $this->assertStringContainsString('themes/acme/studio/booking.php', $files);
+    }
+
     public function test_the_stub_passes_only_what_the_shared_workflow_takes(): void
     {
         $root = dirname(__DIR__, 3);
