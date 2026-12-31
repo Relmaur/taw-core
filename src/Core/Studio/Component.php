@@ -32,6 +32,7 @@ final class Component
         array_map('wp_enqueue_style', [...$type->style_handles, ...$type->view_style_handles]);
         array_map('wp_enqueue_script', [...$type->script_handles, ...$type->view_script_handles]);
 
-        return (string) ($type->render_callback)($props, '', new Slots($slots));
+        // The file's last line break isn't the component's: next to text it would show as a space.
+        return trim((string) ($type->render_callback)($props, '', new Slots($slots)));
     }
 }

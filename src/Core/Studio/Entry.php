@@ -62,7 +62,7 @@ final class Entry
 
     private function url(): string
     {
-        if (is_post_type_viewable($this->post->post_type)) {
+        if (is_post_type_viewable($this->post->post_type) && !in_array($this->post->post_type, Site::withoutPage(), true)) {
             return (string) get_permalink($this->post);
         }
         Out::log('studio.no_page', 'These entries have no page of their own, so the link to them is empty.', $this->post->post_type);

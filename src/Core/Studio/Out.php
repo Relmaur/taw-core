@@ -55,7 +55,17 @@ final class Out
     {
         $says = str_starts_with($name, 'aria-') || str_starts_with($name, 'data-') || in_array($name, self::SAYS_FALSE, true);
 
-        return $value === false && !$says ? '' : ' ' . $name . '="' . self::attr($value) . '"';
+        if ($value === false && !$says) {
+            return '';
+        }
+
+        return ' ' . $name . '="' . (strtolower($name) === 'datetime' ? self::iso($value) : self::attr($value)) . '"';
+    }
+
+    /** The same for an address, like `href`. */
+    public static function address(string $name, mixed $value): string
+    {
+        return $value === false ? '' : ' ' . $name . '="' . self::url($value) . '"';
     }
 
     /** An attribute that is there or not, like `disabled`. */

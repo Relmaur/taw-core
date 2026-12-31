@@ -24,13 +24,23 @@ final class Slots
         return $block instanceof self ? $block : new self();
     }
 
-    /** Prints a slot. False when nothing was given, so that the component can show what it has instead. */
-    public function show(string $name = 'default'): bool
+    /**
+     * Prints a slot. False when nothing was given, so that the component can show what it has instead.
+     *
+     * @param bool $isVerbatim inside <pre>, where the space around it shows
+     */
+    public function show(string $name = 'default', bool $isVerbatim = false): bool
     {
         if (!isset($this->filled[$name])) {
             return false;
         }
-        $this->filled[$name]();
+        ob_start();
+        try {
+            $this->filled[$name]();
+        } finally {
+            $html = (string) ob_get_clean();
+        }
+        echo $isVerbatim ? $html : trim($html);
 
         return true;
     }

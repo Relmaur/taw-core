@@ -116,6 +116,8 @@ final class StudioTest extends TestCase
         $this->assertSame(' draggable="false"', Out::attribute('draggable', false));
         $this->assertSame(' title=""', Out::attribute('title', null));
         $this->assertSame(' disabled', Out::flag('disabled', 'yes'));
+        $this->assertSame(' datetime="2026-12-28"', Out::attribute('datetime', Day::from('2026-12-28')));
+        $this->assertSame(['', ' href="#a"', ' href=""'], [Out::address('href', false), Out::address('href', '#a'), Out::address('href', 'javascript:a')]);
         $this->assertSame('', Out::flag('disabled', ''));
     }
 
@@ -145,11 +147,11 @@ final class StudioTest extends TestCase
     public function test_slots(): void
     {
         $slots = new Slots(['footer' => function (): void {
-            echo 'Hi';
+            echo "\n  Hi \n";
         }]);
         ob_start();
-        $shown = [Slots::of($slots)->show('footer'), $slots->show(), Slots::of(new \stdClass())->show('footer')];
-        $this->assertSame('Hi', ob_get_clean());
-        $this->assertSame([true, false, false], $shown);
+        $shown = [Slots::of($slots)->show('footer'), $slots->show('footer', true), $slots->show(), Slots::of(new \stdClass())->show('footer')];
+        $this->assertSame("Hi\n  Hi \n", ob_get_clean());
+        $this->assertSame([true, true, false, false], $shown);
     }
 }

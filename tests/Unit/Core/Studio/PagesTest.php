@@ -50,9 +50,25 @@ final class PagesTest extends TestCase
 
     public function test_site_json(): void
     {
-        $this->site('{"pages": {"about": "About us"}, "archives": {"book": {"order": "title", "limit": 5000}, "event": {}}}');
+        $this->site('{"pages": {"about": "About us"}, "archives": {"book": {"order": "title", "limit": 5000}, "event": {}}, "no_page": ["event", 7]}');
+        $this->assertSame(['event'], Site::withoutPage());
         $this->assertSame(['about' => 'About us'], Site::pages());
         $this->assertSame(['book' => ['order' => 'title', 'limit' => 200], 'event' => ['order' => '-date', 'limit' => 10]], Site::archives());
+    }
+
+    public function test_only_the_body_margin_is_taken_out_of_wordpress_styles(): void
+    {
+        $styles = (object) ['registered' => ['global-styles' => (object) ['extra' => [
+            'after' => [':root{--a: 1}:where(body) { margin: 0; }.b{color:red}'],
+        ]]]];
+        Functions\when('wp_styles')->justReturn($styles);
+        Site::keepBodyMargin();
+        $this->assertSame([':root{--a: 1}.b{color:red}'], $styles->registered['global-styles']->extra['after']);
+
+        // A site may leave them out altogether.
+        $styles->registered = [];
+        Site::keepBodyMargin();
+        $this->assertSame([], $styles->registered);
     }
 
     public function test_a_broken_site_json_is_an_empty_one(): void

@@ -39,6 +39,10 @@ escaping, addresses that can run code, rich text, dates, the order of entries.
    someone asks (umbrella ADR-0004: both ways do the same).
 7. **`Vite::block()` loads a block's plain `.css` and view `.js` as they are** when Vite didn't build them. Before, they
    counted as missing. An editor script still needs the build.
+8. **Entries without a page of their own** (`no_page` in `site.json`) answer 404 and stay out of the sitemap. WordPress
+   itself can't have an archive without pages for its entries.
+9. **`<body>` keeps the browser's margin** unless the project's CSS says otherwise. WordPress takes it away in every
+   block theme, and the page would then not look as it does in Studio.
 
 ## Tested
 

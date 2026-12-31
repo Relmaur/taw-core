@@ -16,7 +16,8 @@ if (!defined('ABSPATH')) {
  *   {
  *     "format": 1,
  *     "pages": { "about": "About us" },
- *     "archives": { "book": { "order": "-date", "limit": 10 } }
+ *     "archives": { "book": { "order": "-date", "limit": 10 } },
+ *     "no_page": ["faq"]
  *   }
  */
 final class Site
@@ -43,8 +44,12 @@ final class Site
             return;
         }
         add_action('pre_get_posts', [Entries::class, 'prepareArchive']);
+        add_action('template_redirect', [self::class, 'hideEntries'], 0);
+        add_filter('wp_sitemaps_post_types', static fn (array $types): array => array_diff_key($types, array_flip(self::withoutPage())));
         // Before the template's blocks show: theirs come after it, so that they win.
         add_action('template_redirect', [self::class, 'styles']);
+        // After WordPress added its own.
+        add_action('wp_enqueue_scripts', [self::class, 'keepBodyMargin'], 20);
         // Not `enqueue_block_assets`, which would style the editor's own buttons too.
         add_editor_style(self::STYLES);
         add_action('admin_notices', [Pages::class, 'notice']);
@@ -82,6 +87,27 @@ final class Site
         return $archives;
     }
 
+    /**
+     * Post types with an archive whose entries have no page of their own. WordPress knows only both or neither.
+     *
+     * @return list<string>
+     */
+    public static function withoutPage(): array
+    {
+        return array_values(array_filter((array) (self::about()['no_page'] ?? []), 'is_string'));
+    }
+
+    public static function hideEntries(): void
+    {
+        global $wp_query;
+        $types = self::withoutPage();
+        if ($types !== [] && is_singular($types)) {
+            $wp_query->set_404();
+            status_header(404);
+            nocache_headers();
+        }
+    }
+
     /** Whether the editor asks for a block, and not a visitor for a page. */
     public static function isPreview(): bool
     {
@@ -93,6 +119,18 @@ final class Site
         $file = Framework::themePath(self::STYLES);
         if (is_file($file)) {
             wp_enqueue_style('taw-studio-theme', Framework::themeUrl(self::STYLES), [], (string) filemtime($file));
+        }
+    }
+
+    /**
+     * WordPress takes the browser's margin from <body> in every block theme. The project's own CSS decides here, and when
+     * it says nothing the page has to look as it does in Studio.
+     */
+    public static function keepBodyMargin(): void
+    {
+        $styles = wp_styles()->registered['global-styles'] ?? null;
+        if ($styles !== null && is_array($styles->extra['after'] ?? null)) {
+            $styles->extra['after'] = str_replace(':where(body) { margin: 0; }', '', $styles->extra['after']);
         }
     }
 
