@@ -1195,7 +1195,7 @@ class OptionsPage
             'text', 'select' => sanitize_text_field($value),
             'textarea'       => sanitize_textarea_field($value),
             'url'            => esc_url_raw($value),
-            'number'         => floatval($value),
+            'number'         => Metabox::sanitizeNumberValue($value),
             'image'          => absint($value),
             'wysiwyg'        => wp_kses_post($value),
             'checkbox'       => in_array($value, ['1', 1, true], true) ? '1' : '0',
