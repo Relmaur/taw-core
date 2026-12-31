@@ -2241,7 +2241,13 @@ A registered command can't take a core command's name. `$TAW_THEME_DIR` points t
 `TAW\Core\Studio` holds what the generated blocks call ([ADR-0022](docs/adr/0022-taw-studio-runtime.md)). It isn't meant
 for blocks written by hand, and does nothing in a theme without `src/studio/site.json`.
 
-A page template like `page-about.html` shows only when the site has a page at `/about/`. The admin says which pages are
+In a classic theme a component also works in a template written by hand:
+
+```php
+<?= TAW\Core\Studio\Component::render('taw-theme/studio-hero', ['heading' => 'Hello']) ?>
+```
+
+A page template like `page-about.html` or `page-about.php` shows only when the site has a page at `/about/`. The admin says which pages are
 missing, with a button that creates them. From a terminal:
 
 ```bash

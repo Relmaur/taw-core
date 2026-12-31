@@ -1913,7 +1913,7 @@ When you are the agent behind Lens, your instructions are `vendor/taw/core/resou
 
 | Technology | Version | Purpose |
 |---|---|---|
-| WordPress | 6.0+ | CMS |
+| WordPress | 7.0+ | CMS |
 | PHP | 8.2+ | Server-side |
 | Tailwind CSS | v4 | Utility-first CSS (via `@tailwindcss/vite`) |
 | Alpine.js | v3 | Lightweight JS reactivity |

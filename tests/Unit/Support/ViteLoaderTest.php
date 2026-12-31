@@ -61,6 +61,22 @@ final class ViteLoaderTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_a_page_can_go_without_the_themes_own_assets(): void
+    {
+        Functions\expect('wp_enqueue_script')->never();
+        Functions\expect('wp_register_script')->never();
+        file_put_contents($this->themeDir . '/public/build/manifest.json', '{"resources/js/app.js": {"file": "assets/app.js"}}');
+
+        ViteLoader::leaveOutThemeAssets();
+        try {
+            (new \ReflectionMethod(ViteLoader::class, 'enqueueThemeAssets'))->invoke(null, 'resources/js/app.js');
+        } finally {
+            unlink($this->themeDir . '/public/build/manifest.json');
+        }
+        $this->assertSame([], ViteLoader::$moduleHandles);
+    }
+
+    #[RunInSeparateProcess]
     public function test_no_hot_file_means_not_running_even_if_the_default_port_answers(): void
     {
         // No hot file written — this project's dev server was never started.

@@ -29,6 +29,11 @@ final class Site
 
     private const STYLES = 'src/studio/theme.css';
 
+    private const HANDLE = 'taw-studio-theme';
+
+    /** Where a classic theme has the generated blocks. */
+    private const BLOCKS = 'Blocks/Studio/*/block.json';
+
     /** @var array<string, mixed>|null */
     private static ?array $about = null;
 
@@ -46,10 +51,15 @@ final class Site
         add_action('pre_get_posts', [Entries::class, 'prepareArchive']);
         add_action('template_redirect', [self::class, 'hideEntries'], 0);
         add_filter('wp_sitemaps_post_types', static fn (array $types): array => array_diff_key($types, array_flip(self::withoutPage())));
-        // Before the template's blocks show: theirs come after it, so that they win.
-        add_action('template_redirect', [self::class, 'styles']);
-        // After WordPress added its own.
-        add_action('wp_enqueue_scripts', [self::class, 'keepBodyMargin'], 20);
+        if (wp_is_block_theme()) {
+            // Before the template's blocks show: theirs come after it, so that they win.
+            add_action('template_redirect', [self::class, 'styles']);
+            // After WordPress added its own.
+            add_action('wp_enqueue_scripts', [self::class, 'keepBodyMargin'], 20);
+        } else {
+            // Its other pages are the theme's own, so Page does both for Studio's.
+            self::registerBlocks();
+        }
         // Not `enqueue_block_assets`, which would style the editor's own buttons too.
         add_editor_style(self::STYLES);
         add_action('admin_notices', [Pages::class, 'notice']);
@@ -116,14 +126,39 @@ final class Site
 
     public static function styles(): void
     {
+        self::registerStyles();
+        if (wp_style_is(self::HANDLE, 'registered')) {
+            wp_enqueue_style(self::HANDLE);
+        }
+    }
+
+    private static function registerStyles(): void
+    {
         $file = Framework::themePath(self::STYLES);
         if (is_file($file)) {
-            wp_enqueue_style('taw-studio-theme', Framework::themeUrl(self::STYLES), [], (string) filemtime($file));
+            wp_register_style(self::HANDLE, Framework::themeUrl(self::STYLES), [], (string) filemtime($file));
         }
     }
 
     /**
-     * WordPress takes the browser's margin from <body> in every block theme. The project's own CSS decides here, and when
+     * The blocks of a classic theme. taw-gutenberg registers its own.
+     */
+    private static function registerBlocks(): void
+    {
+        self::registerStyles();
+        $hasStyles = wp_style_is(self::HANDLE, 'registered');
+        foreach (glob(Framework::themePath(self::BLOCKS)) ?: [] as $file) {
+            $type = register_block_type_from_metadata($file);
+            // On the theme's own pages too, a component needs the tokens. In the editor they come from boot(), where
+            // they can't style the editor itself.
+            if ($type instanceof \WP_Block_Type && $hasStyles && !is_admin()) {
+                $type->style_handles = [self::HANDLE, ...$type->style_handles];
+            }
+        }
+    }
+
+    /**
+     * WordPress takes the browser's margin from <body>. The project's own CSS decides here, and when
      * it says nothing the page has to look as it does in Studio.
      */
     public static function keepBodyMargin(): void

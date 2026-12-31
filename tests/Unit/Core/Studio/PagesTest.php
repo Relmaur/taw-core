@@ -22,6 +22,7 @@ final class PagesTest extends TestCase
         mkdir($this->theme . '/src/studio', 0777, true);
         Functions\when('get_template_directory')->justReturn($this->theme);
         Functions\when('add_editor_style')->justReturn(null);
+        Functions\when('wp_is_block_theme')->justReturn(true);
     }
 
     protected function tearDown(): void
@@ -46,6 +47,27 @@ final class PagesTest extends TestCase
         Site::boot();
         $this->assertNotFalse(has_action('pre_get_posts', [Entries::class, 'prepareArchive']));
         $this->assertNotFalse(has_action('admin_notices', [Pages::class, 'notice']));
+    }
+
+    public function test_a_classic_theme_gets_its_blocks_and_keeps_its_own_pages_as_they_are(): void
+    {
+        $this->site('{"format": 1}');
+        file_put_contents($this->theme . '/src/studio/theme.css', ':root {}');
+        mkdir($this->theme . '/Blocks/Studio/hero', 0777, true);
+        mkdir($this->theme . '/Blocks/Hero', 0777, true);
+        file_put_contents($this->theme . '/Blocks/Studio/hero/block.json', '{}');
+        file_put_contents($this->theme . '/Blocks/Hero/Hero.php', '<?php');
+        Functions\when('wp_is_block_theme')->justReturn(false);
+        Functions\when('get_template_directory_uri')->justReturn('https://example.com/theme');
+        Functions\when('wp_style_is')->justReturn(true);
+        Functions\when('is_admin')->justReturn(false);
+        Functions\expect('wp_register_style')->once();
+        Functions\expect('register_block_type_from_metadata')->once()->with($this->theme . '/Blocks/Studio/hero/block.json');
+
+        Site::boot();
+        $this->assertFalse(has_action('template_redirect', [Site::class, 'styles']));
+        $this->assertFalse(has_action('wp_enqueue_scripts', [Site::class, 'keepBodyMargin']));
+        $this->assertNotFalse(has_action('template_redirect', [Site::class, 'hideEntries']));
     }
 
     public function test_site_json(): void

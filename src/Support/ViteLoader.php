@@ -85,6 +85,9 @@ class ViteLoader
      */
     private const OPTIMIZER_EXCLUSION_ATTRS = ' data-no-optimize="1" data-cfasync="false" data-no-defer="1" data-no-minify="1"';
 
+    /** Whether this page goes without the theme's own CSS and JS. */
+    private static bool $withoutThemeAssets = false;
+
     // ── Boot ───────────────────────────────────────────────────────────────
 
     /**
@@ -126,6 +129,15 @@ class ViteLoader
     }
 
     /**
+     * Leaves the theme's entry point and critical CSS out of this page, for a page that brings its own look. Call it
+     * before wp_head().
+     */
+    public static function leaveOutThemeAssets(): void
+    {
+        self::$withoutThemeAssets = true;
+    }
+
+    /**
      * Full theme asset enqueue — mirrors the old vite_enqueue_theme_assets().
      *
      * Dev:  serves everything live from the Vite HMR server.
@@ -137,6 +149,10 @@ class ViteLoader
      */
     private static function enqueueThemeAssets(string $entry_point): void
     {
+        if (self::$withoutThemeAssets) {
+            return;
+        }
+
         if (self::isDevServerRunning()) {
             if (!wp_script_is('vite-client', 'registered')) {
                 wp_register_script('vite-client', self::devServerOrigin() . '/@vite/client', [], null, false);
