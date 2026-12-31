@@ -72,6 +72,7 @@ final class Application
     public static function coreCommands(string $themeDir): array
     {
         $everywhere = [
+            new StudioPagesCommand($themeDir),
             new SchemaValidateCommand($themeDir),
             new SkillsSyncCommand($themeDir),
             new PolicyCommand($themeDir),

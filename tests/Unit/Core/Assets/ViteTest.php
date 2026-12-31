@@ -359,4 +359,25 @@ final class ViteTest extends TestCase
         proc_terminate($process);
         proc_close($process);
     }
+
+    public function test_a_blocks_plain_css_and_view_script_load_as_they_are(): void
+    {
+        $dir = $this->root . '/src/blocks/studio-hero';
+        mkdir($dir);
+        foreach (['style.css', 'view.js', 'index.js'] as $file) {
+            file_put_contents("{$dir}/{$file}", '');
+        }
+        file_put_contents("{$dir}/block.json", (string) json_encode([
+            'name' => 'test/studio-hero', 'editorScript' => 'file:./index.js', 'style' => 'file:./style.css', 'viewScript' => 'file:./view.js',
+        ]));
+        Functions\when('wp_style_add_data')->justReturn(true);
+        Functions\when('register_block_type')->justReturn(false);
+
+        $vite = new Vite($this->root, 'https://example.com/theme');
+        $vite->block($dir);
+
+        $this->assertContains('https://example.com/theme/src/blocks/studio-hero/style.css', $this->styles);
+        $this->assertSame(['https://example.com/theme/src/blocks/studio-hero/view.js'], array_column($this->scripts, 0), 'an editor script needs the build');
+        $this->assertSame('module', Vite::moduleAttributes(['id' => array_key_first($this->scripts) . '-js'])['type'] ?? null);
+    }
 }

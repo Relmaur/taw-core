@@ -839,6 +839,10 @@ msgstr "Costo"
 msgid "Couldn’t read %s"
 msgstr "No pudo leer %s"
 
+#: src/Core/Studio/Pages.php
+msgid "Create and publish them"
+msgstr "Crearlas y publicarlas"
+
 #: resources/data-panel/src/bindings/tags.ts
 msgid "Current year"
 msgstr "Año actual"
@@ -2747,6 +2751,12 @@ msgstr "Imagen para compartir en redes"
 msgid "Some assets in “%s” aren’t built, so they aren’t loaded."
 msgstr "Algunos recursos de “%s” no están compilados, así que no se cargan."
 
+#. translators: %s: a web address, such as "about".
+#: src/Core/Studio/Pages.php
+#, php-format
+msgid "Something else on the site uses the address “%s”, often an image. Change that one first."
+msgstr "Otra cosa en el sitio usa la dirección “%s”, muchas veces una imagen. Cambia esa primero."
+
 #: src/Core/Form/Form.php
 msgid "Something went wrong. Please try again."
 msgstr "Algo salió mal. Inténtalo de nuevo."
@@ -3124,6 +3134,10 @@ msgstr "El orden de la fuente"
 #: resources/data-panel/src/bindings/functionDocs.ts
 msgid "The text when the value is empty."
 msgstr "El texto cuando el valor está vacío."
+
+#: src/Core/Studio/Pages.php
+msgid "The theme has a design for these pages, but the site doesn’t have them yet:"
+msgstr "El tema tiene un diseño para estas páginas, pero el sitio todavía no las tiene:"
 
 #: src/Core/Rag/KnowledgeBase/KnowledgeBaseAdminScreen.php
 msgid "The upload failed — please try again."
@@ -3610,6 +3624,10 @@ msgstr "Puedes seguir seleccionando y preguntando; Lens no escribirá archivos h
 #: src/Core/Lens/FieldWriter.php
 msgid "You can’t change this site’s options."
 msgstr "No puedes cambiar las opciones de este sitio."
+
+#: src/Core/Studio/Pages.php
+msgid "You can’t create pages on this site."
+msgstr "No puedes crear páginas en este sitio."
 
 #: src/Core/Lens/FieldWriter.php
 msgid "You can’t edit what this field is stored on."

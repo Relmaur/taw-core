@@ -842,6 +842,10 @@ msgstr ""
 msgid "Couldn’t read %s"
 msgstr ""
 
+#: src/Core/Studio/Pages.php
+msgid "Create and publish them"
+msgstr ""
+
 #: resources/data-panel/src/bindings/tags.ts
 msgid "Current year"
 msgstr ""
@@ -2750,6 +2754,12 @@ msgstr ""
 msgid "Some assets in “%s” aren’t built, so they aren’t loaded."
 msgstr ""
 
+#. translators: %s: a web address, such as "about".
+#: src/Core/Studio/Pages.php
+#, php-format
+msgid "Something else on the site uses the address “%s”, often an image. Change that one first."
+msgstr ""
+
 #: src/Core/Form/Form.php
 msgid "Something went wrong. Please try again."
 msgstr ""
@@ -3126,6 +3136,10 @@ msgstr ""
 
 #: resources/data-panel/src/bindings/functionDocs.ts
 msgid "The text when the value is empty."
+msgstr ""
+
+#: src/Core/Studio/Pages.php
+msgid "The theme has a design for these pages, but the site doesn’t have them yet:"
 msgstr ""
 
 #: src/Core/Rag/KnowledgeBase/KnowledgeBaseAdminScreen.php
@@ -3612,6 +3626,10 @@ msgstr ""
 
 #: src/Core/Lens/FieldWriter.php
 msgid "You can’t change this site’s options."
+msgstr ""
+
+#: src/Core/Studio/Pages.php
+msgid "You can’t create pages on this site."
 msgstr ""
 
 #: src/Core/Lens/FieldWriter.php
