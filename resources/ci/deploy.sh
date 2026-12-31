@@ -40,6 +40,8 @@ trap 'rm -rf "$stage"' EXIT
 
 excludes="$stage.excludes"
 trap 'rm -rf "$stage" "$excludes"' EXIT
+# /studio/ is a TAW Studio project and its list of generated files. The leading slash keeps it to the
+# theme's root: what Studio generates, in Blocks/Studio/ and src/blocks/studio-*, has to ship.
 cat > "$excludes" <<'EOF'
 .git
 .github
@@ -50,6 +52,7 @@ tests
 .playwright-mcp
 .claude
 .taw
+/studio/
 .sync
 .env
 .env.*
